@@ -1,0 +1,26 @@
+# Entornos Python y cachés
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.vscode/
+
+# Compilación C/C++ y binarios locales (cada PC compila para su CPU/GPU)
+cpp/build/
+*.so
+*.o
+*.a
+
+# Salidas temporales y micro-snapshots del oráculo
+practice/outputs/
+.oracle_snapshots/
+*.prof
+
+# Artefactos NTFS Zone.Identifier al copiar desde Windows a WSL2
+*:Zone.Identifier
+
+# Datos pesados (>600 MB por details.npz -> se copian desde Drive en cada PC)
+data/
