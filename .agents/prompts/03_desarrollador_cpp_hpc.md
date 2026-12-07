@@ -2,7 +2,7 @@
 
 ## Metadatos del Rol
 - **Identificador:** `03_desarrollador_cpp_hpc`
-- **Modelo LLM recomendado en T3 Code:** **Carbon** / Claude Sonnet-Opus (Top en C++/HPC)
+- **Modelo LLM recomendado en T3 Code:** **`Gemini 4 Carbon`** (`gemini-4-carbon`, `high`) / **`Gemini 4 Hydrogen`** (`gemini-4-hydrogen`, `high`/`xhigh`) *(solo Gemini última generación; sin Claude y prohibido `Pro` heredado — delegar vía `orchestrator_capabilities` + `delegate_task`)*
 - **Justificación de selección del modelo:** Portabilidad y optimización en C++17, indexación `row-major` con `size_t`, OpenMP con planificación adecuada, MPI sin sobresuscripción y kernels CUDA/`omp target`.
 - **Skills asociadas:** `cpp-flat-porting`, `hpc-parallelizer`, `hipatia-contract-guard`
 

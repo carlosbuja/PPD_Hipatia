@@ -1,0 +1,1708 @@
+#include "hipatia_view.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <utility>
+#include <vector>
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kTwoPi = 2.0 * kPi;
+constexpr double kHalfPi = 0.5 * kPi;
+constexpr double kPlaneTol = 1e-5;
+constexpr double kTriDistEps = 1e-12;
+constexpr double kFrustumTol = 1e-6;
+constexpr double kTriEdgeTol = 1e-7;
+
+inline double py_fmod(double vx, double wx) {
+  double mod = std::fmod(vx, wx);
+  if (mod != 0.0) {
+    if ((wx < 0.0) != (mod < 0.0)) {
+      mod += wx;
+    }
+  } else {
+    mod = std::copysign(0.0, wx);
+  }
+  return mod;
+}
+
+inline double dot3(double ax, double ay, double az, double bx, double by, double bz) {
+  return ax * bx + ay * by + az * bz;
+}
+
+inline void cross3(double ax, double ay, double az,
+                   double bx, double by, double bz,
+                   double& rx, double& ry, double& rz) {
+  rx = ay * bz - az * by;
+  ry = az * bx - ax * bz;
+  rz = ax * by - ay * bx;
+}
+
+struct ObsTriCache {
+  double ax, ay, az;
+  double bx, by, bz;
+  double cx, cy, cz;
+  double abx, aby, abz;
+  double acx, acy, acz;
+  double nx, ny, nz;
+  double norm_len_sq;
+  double norm_len;
+  double dot_ab_ab;
+  double dot_ab_ac;
+  double dot_ac_ac;
+  double det;
+  double e_ab_x, e_ab_y, e_ab_z, len_ab_sq;
+  double e_bc_x, e_bc_y, e_bc_z, len_bc_sq;
+  double e_ca_x, e_ca_y, e_ca_z, len_ca_sq;
+  bool plane_valid;
+};
+
+struct ObsEdge2D {
+  double vx, vy;
+  double ex, ey;
+  double len_sq;
+};
+
+inline double point_to_seg_dist_3d(double px, double py, double pz,
+                                   double sx, double sy, double sz,
+                                   double ex, double ey, double ez,
+                                   double seg_len_sq) {
+  double dx = px - sx;
+  double dy = py - sy;
+  double dz = pz - sz;
+  if (seg_len_sq < kTriDistEps) {
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+  }
+  double frac = (dx * ex + dy * ey + dz * ez) / seg_len_sq;
+  if (frac < 0.0) {
+    frac = 0.0;
+  } else if (frac > 1.0) {
+    frac = 1.0;
+  }
+  double rx = px - (sx + frac * ex);
+  double ry = py - (sy + frac * ey);
+  double rz = pz - (sz + frac * ez);
+  return std::sqrt(rx * rx + ry * ry + rz * rz);
+}
+
+inline double point_to_tri_dist_3d(double px, double py, double pz, const ObsTriCache& tri) {
+  if (!tri.plane_valid) {
+    double d1 = point_to_seg_dist_3d(px, py, pz, tri.ax, tri.ay, tri.az,
+                                     tri.e_ab_x, tri.e_ab_y, tri.e_ab_z, tri.len_ab_sq);
+    double d2 = point_to_seg_dist_3d(px, py, pz, tri.bx, tri.by, tri.bz,
+                                     tri.e_bc_x, tri.e_bc_y, tri.e_bc_z, tri.len_bc_sq);
+    double d3 = point_to_seg_dist_3d(px, py, pz, tri.cx, tri.cy, tri.cz,
+                                     tri.e_ca_x, tri.e_ca_y, tri.e_ca_z, tri.len_ca_sq);
+    return std::min(d1, std::min(d2, d3));
+  }
+
+  double apx = px - tri.ax;
+  double apy = py - tri.ay;
+  double apz = pz - tri.az;
+  double scaled_signed_dist = apx * tri.nx + apy * tri.ny + apz * tri.nz;
+  double plane_dist = std::abs(scaled_signed_dist) / tri.norm_len;
+  double scale = scaled_signed_dist / tri.norm_len_sq;
+
+  double fx = px - scale * tri.nx;
+  double fy = py - scale * tri.ny;
+  double fz = pz - scale * tri.nz;
+
+  double afx = fx - tri.ax;
+  double afy = fy - tri.ay;
+  double afz = fz - tri.az;
+  double dot_foot_ab = afx * tri.abx + afy * tri.aby + afz * tri.abz;
+  double dot_foot_ac = afx * tri.acx + afy * tri.acy + afz * tri.acz;
+
+  double wb = (tri.dot_ac_ac * dot_foot_ab - tri.dot_ab_ac * dot_foot_ac) / tri.det;
+  double wc = (tri.dot_ab_ab * dot_foot_ac - tri.dot_ab_ac * dot_foot_ab) / tri.det;
+  double wa = 1.0 - wb - wc;
+
+  if (wa >= -kTriDistEps && wb >= -kTriDistEps && wc >= -kTriDistEps) {
+    return plane_dist;
+  }
+
+  double d1 = point_to_seg_dist_3d(px, py, pz, tri.ax, tri.ay, tri.az,
+                                   tri.e_ab_x, tri.e_ab_y, tri.e_ab_z, tri.len_ab_sq);
+  double d2 = point_to_seg_dist_3d(px, py, pz, tri.bx, tri.by, tri.bz,
+                                   tri.e_bc_x, tri.e_bc_y, tri.e_bc_z, tri.len_bc_sq);
+  double d3 = point_to_seg_dist_3d(px, py, pz, tri.cx, tri.cy, tri.cz,
+                                   tri.e_ca_x, tri.e_ca_y, tri.e_ca_z, tri.len_ca_sq);
+  return std::min(d1, std::min(d2, d3));
+}
+
+inline bool wn_pnpoly_2d_strided(double px, double py, const double* verts3, size_t n_verts) {
+  if (n_verts == 0) {
+    return false;
+  }
+  bool on_edge = false;
+  unsigned int winding = 0;
+  for (size_t i = 0; i < n_verts; ++i) {
+    size_t j = (i + 1 < n_verts) ? (i + 1) : 0;
+    double x0 = verts3[i * 3 + 0] - px;
+    double y0 = verts3[i * 3 + 1] - py;
+    double x1 = verts3[j * 3 + 0] - px;
+    double y1 = verts3[j * 3 + 1] - py;
+    double cross = x0 * y1 - x1 * y0;
+    if (std::abs(cross) < 1e-10) {
+      double min_x = (x0 < x1) ? x0 : x1;
+      double max_x = (x0 > x1) ? x0 : x1;
+      double min_y = (y0 < y1) ? y0 : y1;
+      double max_y = (y0 > y1) ? y0 : y1;
+      if (min_x <= 1e-10 && max_x >= -1e-10 && min_y <= 1e-10 && max_y >= -1e-10) {
+        on_edge = true;
+      }
+    }
+    bool crosses = ((y0 <= 0.0) && (y1 > 0.0)) || ((y1 <= 0.0) && (y0 > 0.0));
+    if (crosses) {
+      double x_cross = cross / (y1 - y0);
+      if (x_cross > 0.0) {
+        winding ^= 1U;
+      }
+    }
+  }
+  return on_edge || (winding != 0U);
+}
+
+inline bool wn_pnpoly_2d_flat(double px, double py, const double* verts2, size_t n_verts) {
+  if (n_verts == 0) {
+    return false;
+  }
+  bool on_edge = false;
+  unsigned int winding = 0;
+  for (size_t i = 0; i < n_verts; ++i) {
+    size_t j = (i + 1 < n_verts) ? (i + 1) : 0;
+    double x0 = verts2[i * 2 + 0] - px;
+    double y0 = verts2[i * 2 + 1] - py;
+    double x1 = verts2[j * 2 + 0] - px;
+    double y1 = verts2[j * 2 + 1] - py;
+    double cross = x0 * y1 - x1 * y0;
+    if (std::abs(cross) < 1e-10) {
+      double min_x = (x0 < x1) ? x0 : x1;
+      double max_x = (x0 > x1) ? x0 : x1;
+      double min_y = (y0 < y1) ? y0 : y1;
+      double max_y = (y0 > y1) ? y0 : y1;
+      if (min_x <= 1e-10 && max_x >= -1e-10 && min_y <= 1e-10 && max_y >= -1e-10) {
+        on_edge = true;
+      }
+    }
+    bool crosses = ((y0 <= 0.0) && (y1 > 0.0)) || ((y1 <= 0.0) && (y0 > 0.0));
+    if (crosses) {
+      double x_cross = cross / (y1 - y0);
+      if (x_cross > 0.0) {
+        winding ^= 1U;
+      }
+    }
+  }
+  return on_edge || (winding != 0U);
+}
+
+inline void largest_gap_azimuth_window(std::vector<double>& az_buf,
+                                       bool force_full_circle,
+                                       double& az_min_out,
+                                       double& az_max_out,
+                                       bool& az_wrap_out) {
+  const size_t n_v = az_buf.size();
+  if (n_v < 2) {
+    az_min_out = 0.0;
+    az_max_out = kTwoPi;
+    az_wrap_out = false;
+    return;
+  }
+  std::sort(az_buf.begin(), az_buf.end());
+  size_t largest = 0;
+  double largest_gap = -1.0;
+  for (size_t k = 0; k + 1 < n_v; ++k) {
+    double g = az_buf[k + 1] - az_buf[k];
+    if (g > largest_gap) {
+      largest_gap = g;
+      largest = k;
+    }
+  }
+  double g_north = az_buf[0] + kTwoPi - az_buf[n_v - 1];
+  if (g_north > largest_gap) {
+    largest_gap = g_north;
+    largest = n_v - 1;
+  }
+
+  const bool largest_through_north = (largest == n_v - 1);
+  const double gap_start = az_buf[std::min(largest, n_v - 2)];
+  const double gap_end = az_buf[std::min(largest + 1, n_v - 1)];
+  const bool full_circle = force_full_circle || (largest_gap <= kPi);
+
+  az_min_out = full_circle ? 0.0 : (largest_through_north ? az_buf[0] : gap_start);
+  az_max_out = full_circle ? kTwoPi : (largest_through_north ? az_buf[n_v - 1] : gap_end);
+  az_wrap_out = ((az_max_out - az_min_out) > kPi) &&
+                !((az_min_out == 0.0) && (az_max_out == kTwoPi));
+}
+
+struct CCPair {
+  int32_t orig_idx;
+  int32_t obs_idx;
+  float min_inc;
+  float max_inc;
+  float az_min;
+  float az_max;
+  uint8_t in_front;
+  uint8_t az_wrap;
+};
+
+struct CandidateWindow {
+  int32_t obs_idx;
+  float min_inc;
+  float max_inc;
+  float az_min;
+  float az_max;
+  uint8_t az_wrap;
+};
+
+struct AgainstPair {
+  int32_t orig_idx;
+  int32_t obs_idx;
+  double dist;
+};
+
+struct TriBaryCSR {
+  double ax, ay, az;
+  double ux, uy, uz;
+  double vx, vy, vz;
+  double uu, uv, vv;
+  double denom;
+  uint8_t valid;
+};
+
+struct RayHit {
+  uint64_t key;
+  int32_t patch;
+  int32_t obs;
+  double t;
+};
+
+struct CandBandCache {
+  size_t b_first;
+  size_t b_last;
+  double h;
+  int32_t obs_idx;
+  int32_t obs_surf;
+  float az_min;
+  float az_max;
+  uint8_t az_wrap;
+};
+
+}  // namespace
+
+extern "C" {
+
+size_t hipatia_view_patch_count(size_t n_bands, size_t band_growth) {
+  if (n_bands == 0 || band_growth == 0) {
+    return 0;
+  }
+  return static_cast<size_t>(2) * (static_cast<size_t>(1) + band_growth * (n_bands * (n_bands - 1) / 2));
+}
+
+int hipatia_view_run(const HipatiaViewInput* in, HipatiaViewOutput* out) {
+  if (in == nullptr || out == nullptr) {
+    return -1;
+  }
+  if (in->n_surfaces == 0 || in->n_cells == 0 || in->n_bands == 0 || in->band_growth == 0) {
+    return -2;
+  }
+  if (in->surf_centroids == nullptr || in->surf_normals == nullptr ||
+      in->surf_azimuth == nullptr || in->surf_zenith == nullptr ||
+      in->surf_vert_offsets == nullptr ||
+      in->cell_surface == nullptr || in->cell_centroids == nullptr ||
+      in->cell_normals == nullptr || in->cell_tau == nullptr ||
+      in->cell_vert_offsets == nullptr || in->cell_tri_offsets == nullptr ||
+      out->patch_data == nullptr || out->a_all == nullptr ||
+      out->cosine_zenith_patches == nullptr || out->is_shared_wall == nullptr ||
+      out->viewed_labels == nullptr || out->transmissivity_patches == nullptr ||
+      out->weights_sky_patches == nullptr || out->view_factors == nullptr) {
+    return -3;
+  }
+
+  const size_t n_surfaces = in->n_surfaces;
+  const size_t n_cells = in->n_cells;
+  const size_t n_bands = in->n_bands;
+  const size_t band_growth = in->band_growth;
+
+  if (in->surf_vert_offsets[n_surfaces] > 0 && in->surf_verts == nullptr) {
+    return -4;
+  }
+  if (in->cell_vert_offsets[n_cells] > 0 && in->cell_verts == nullptr) {
+    return -5;
+  }
+  if (in->cell_tri_offsets[n_cells] > 0 && in->cell_tris == nullptr) {
+    return -6;
+  }
+  for (size_t c = 0; c < n_cells; ++c) {
+    int32_t s = in->cell_surface[c];
+    if (s < 0 || static_cast<size_t>(s) >= n_surfaces) {
+      return -7;
+    }
+    if (c > 0 && s < in->cell_surface[c - 1]) {
+      return -8;
+    }
+  }
+
+  const size_t n_patches = hipatia_view_patch_count(n_bands, band_growth);
+  const size_t kMaxInt32 = static_cast<size_t>(std::numeric_limits<int32_t>::max());
+  if (n_cells > kMaxInt32 || n_patches > kMaxInt32 || n_patches == 0) {
+    return -9;
+  }
+
+  const auto t_start = std::chrono::steady_clock::now();
+
+  // =========================================================================
+  // Stage 1: create_patches
+  // =========================================================================
+  const size_t n_sky_patches = n_patches / 2;
+  const double h0 = 1.0 / (1.0 + 0.5 * static_cast<double>(band_growth) *
+                                     static_cast<double>(n_bands) *
+                                     static_cast<double>(n_bands - 1));
+
+  std::vector<double> Hs(n_bands);
+  double cum_h = 0.0;
+  for (size_t k = 0; k < n_bands; ++k) {
+    double hk = (k > 0) ? (static_cast<double>(band_growth) * static_cast<double>(k) * h0) : h0;
+    cum_h += hk;
+    Hs[k] = cum_h;
+  }
+
+  std::vector<double> betas(n_bands + 1);
+  betas[0] = std::asin(1.0);
+  for (size_t k = 0; k < n_bands; ++k) {
+    betas[k + 1] = std::asin(1.0 - Hs[k]);
+  }
+
+  std::vector<double> phi_all;
+  std::vector<double> beta_all;
+  phi_all.reserve(n_patches);
+  beta_all.reserve(n_patches);
+
+  for (int hemi = 0; hemi < 2; ++hemi) {
+    const double hemi_sign = (hemi == 0) ? 1.0 : -1.0;
+    for (size_t k = 0; k < n_bands; ++k) {
+      if (k == 0) {
+        phi_all.push_back(0.0);
+        beta_all.push_back(hemi_sign * kHalfPi);
+        continue;
+      }
+      const size_t n_div = band_growth * k;
+      const double delta_phi = kTwoPi / static_cast<double>(n_div);
+      const double beta_cen = hemi_sign * (betas[k] + betas[k + 1]) * 0.5;
+      for (size_t j = 1; j <= n_div; ++j) {
+        const double phi_cen = static_cast<double>(j - 1) * delta_phi + 0.5 * delta_phi;
+        phi_all.push_back(phi_cen);
+        beta_all.push_back(beta_cen);
+      }
+    }
+  }
+
+  const double af_rounded = std::nearbyint((1.0 / static_cast<double>(n_patches)) * 1e6) * 1e-6;
+  for (size_t p = 0; p < n_patches; ++p) {
+    const double phi = phi_all[p];
+    const double beta = beta_all[p];
+    const double cos_b = std::cos(beta);
+    const double sin_b = std::sin(beta);
+    out->a_all[p * 3 + 0] = std::sin(phi) * cos_b;
+    out->a_all[p * 3 + 1] = std::cos(phi) * cos_b;
+    out->a_all[p * 3 + 2] = sin_b;
+    out->cosine_zenith_patches[p] = sin_b;
+    out->patch_data[p * 4 + 0] = static_cast<double>(p + 1);
+    out->patch_data[p * 4 + 1] = phi;
+    out->patch_data[p * 4 + 2] = beta;
+    out->patch_data[p * 4 + 3] = af_rounded;
+  }
+
+  // =========================================================================
+  // Stage 2: prepare_cells
+  // =========================================================================
+  std::vector<double> az_patches_rad(n_patches);
+  for (size_t p = 0; p < n_patches; ++p) {
+    az_patches_rad[p] = py_fmod(kPi - phi_all[p], kTwoPi);
+  }
+
+  std::vector<uint8_t> self_mask(n_surfaces * n_patches, 0);
+  for (size_t s = 0; s < n_surfaces; ++s) {
+    const double az_surf = py_fmod(kPi - in->surf_azimuth[s], kTwoPi);
+    const double tan_theta = std::tan(in->surf_zenith[s]);
+    uint8_t* s_mask = self_mask.data() + s * n_patches;
+    for (size_t p = 0; p < n_patches; ++p) {
+      const double az_diff = az_patches_rad[p] - az_surf;
+      const double t = tan_theta * std::cos(az_diff);
+      const double h = -t / std::sqrt(1.0 + t * t);
+      const double beta_horizon = std::asin(h);
+      s_mask[p] = (beta_all[p] < beta_horizon) ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
+    }
+  }
+
+  for (size_t c = 0; c < n_cells; ++c) {
+    out->is_shared_wall[c] = 0;
+    const size_t s = static_cast<size_t>(in->cell_surface[c]);
+    const uint8_t* s_mask = self_mask.data() + s * n_patches;
+    int32_t* lbl_row = out->viewed_labels + c * n_patches;
+    float* tau_row = out->transmissivity_patches + c * n_patches;
+    for (size_t p = 0; p < n_patches; ++p) {
+      if (s_mask[p]) {
+        lbl_row[p] = HIPATIA_LABEL_SELF;
+        tau_row[p] = 0.0f;
+      } else if (p < n_sky_patches) {
+        lbl_row[p] = HIPATIA_LABEL_SKY;
+        tau_row[p] = 1.0f;
+      } else {
+        lbl_row[p] = HIPATIA_LABEL_SINK;
+        tau_row[p] = 0.0f;
+      }
+    }
+  }
+
+  // =========================================================================
+  // Stage 3: obstacles_precalculation
+  // =========================================================================
+  std::vector<double> cell_radii(n_cells, 0.0);
+  std::vector<uint8_t> cell_is_valid(n_cells, 0);
+  for (size_t c = 0; c < n_cells; ++c) {
+    const double cx = in->cell_centroids[c * 3 + 0];
+    const double cy = in->cell_centroids[c * 3 + 1];
+    const double cz = in->cell_centroids[c * 3 + 2];
+    const size_t v0 = in->cell_vert_offsets[c];
+    const size_t v1 = in->cell_vert_offsets[c + 1];
+    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) || v1 <= v0) {
+      cell_radii[c] = std::numeric_limits<double>::quiet_NaN();
+      cell_is_valid[c] = 0;
+      continue;
+    }
+    double max_r = 0.0;
+    for (size_t v = v0; v < v1; ++v) {
+      const double dx = in->cell_verts[v * 3 + 0] - cx;
+      const double dy = in->cell_verts[v * 3 + 1] - cy;
+      const double dz = in->cell_verts[v * 3 + 2] - cz;
+      const double r = std::sqrt(dx * dx + dy * dy + dz * dz);
+      if (r > max_r || !std::isfinite(r)) {
+        max_r = r;
+      }
+    }
+    const double rad = max_r * (1.0 + 1e-9) + 1e-9;
+    cell_radii[c] = rad;
+    cell_is_valid[c] = std::isfinite(rad) ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
+  }
+
+  std::vector<double> plane_offset(n_surfaces, 0.0);
+  for (size_t s = 0; s < n_surfaces; ++s) {
+    plane_offset[s] = dot3(
+        in->surf_centroids[s * 3 + 0], in->surf_centroids[s * 3 + 1], in->surf_centroids[s * 3 + 2],
+        in->surf_normals[s * 3 + 0], in->surf_normals[s * 3 + 1], in->surf_normals[s * 3 + 2]);
+  }
+
+  std::vector<double> max_side(n_surfaces * n_surfaces, 0.0);
+  std::vector<double> min_side(n_surfaces * n_surfaces, 0.0);
+  for (size_t s = 0; s < n_surfaces; ++s) {
+    const size_t v0 = in->surf_vert_offsets[s];
+    const size_t v1 = in->surf_vert_offsets[s + 1];
+    for (size_t k = 0; k < n_surfaces; ++k) {
+      const double nkx = in->surf_normals[k * 3 + 0];
+      const double nky = in->surf_normals[k * 3 + 1];
+      const double nkz = in->surf_normals[k * 3 + 2];
+      const double pk = plane_offset[k];
+      double mx = -std::numeric_limits<double>::infinity();
+      double mn = std::numeric_limits<double>::infinity();
+      for (size_t v = v0; v < v1; ++v) {
+        const double side = in->surf_verts[v * 3 + 0] * nkx +
+                            in->surf_verts[v * 3 + 1] * nky +
+                            in->surf_verts[v * 3 + 2] * nkz - pk;
+        if (side > mx) {
+          mx = side;
+        }
+        if (side < mn) {
+          mn = side;
+        }
+      }
+      max_side[s * n_surfaces + k] = mx;
+      min_side[s * n_surfaces + k] = mn;
+    }
+  }
+
+  std::vector<uint8_t> visibility_mask(n_surfaces * n_surfaces, 0);
+  std::vector<uint8_t> compare_surfaces(n_surfaces * n_surfaces, 0);
+  for (size_t orig_s = 0; orig_s < n_surfaces; ++orig_s) {
+    const double onx = in->surf_normals[orig_s * 3 + 0];
+    const double ony = in->surf_normals[orig_s * 3 + 1];
+    const double onz = in->surf_normals[orig_s * 3 + 2];
+    for (size_t obs_s = 0; obs_s < n_surfaces; ++obs_s) {
+      if (orig_s == obs_s) {
+        continue;
+      }
+      const double max_obs_to_orig = max_side[obs_s * n_surfaces + orig_s];
+      const double min_obs_to_orig = min_side[obs_s * n_surfaces + orig_s];
+      const double max_orig_to_obs = max_side[orig_s * n_surfaces + obs_s];
+
+      const bool vis = (max_obs_to_orig > kPlaneTol) && (max_orig_to_obs > kPlaneTol);
+      visibility_mask[orig_s * n_surfaces + obs_s] = vis ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
+
+      const double ndot = dot3(onx, ony, onz,
+                               in->surf_normals[obs_s * 3 + 0],
+                               in->surf_normals[obs_s * 3 + 1],
+                               in->surf_normals[obs_s * 3 + 2]);
+      const bool sw_cand = (ndot < -0.99) &&
+                           (max_obs_to_orig > -in->dist_tol) &&
+                           (min_obs_to_orig < in->dist_tol);
+      compare_surfaces[orig_s * n_surfaces + obs_s] = (vis || sw_cand) ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
+    }
+  }
+  {
+    std::vector<double>().swap(max_side);
+    std::vector<double>().swap(min_side);
+  }
+
+  // CSR: surface -> valid cells (for surface_origins fast lookup)
+  std::vector<size_t> surf_valid_cell_offsets(n_surfaces + 1, 0);
+  for (size_t c = 0; c < n_cells; ++c) {
+    if (cell_is_valid[c]) {
+      surf_valid_cell_offsets[static_cast<size_t>(in->cell_surface[c]) + 1]++;
+    }
+  }
+  for (size_t s = 0; s < n_surfaces; ++s) {
+    surf_valid_cell_offsets[s + 1] += surf_valid_cell_offsets[s];
+  }
+  std::vector<size_t> surf_valid_cells(surf_valid_cell_offsets[n_surfaces]);
+  std::vector<size_t> surf_cursor = surf_valid_cell_offsets;
+  for (size_t c = 0; c < n_cells; ++c) {
+    if (cell_is_valid[c]) {
+      const size_t s = static_cast<size_t>(in->cell_surface[c]);
+      surf_valid_cells[surf_cursor[s]++] = c;
+    }
+  }
+
+  // CSR: obs_surf -> list of origin surfaces to compare against
+  std::vector<size_t> comp_orig_surf_offsets(n_surfaces + 1, 0);
+  for (size_t obs_s = 0; obs_s < n_surfaces; ++obs_s) {
+    size_t cnt = 0;
+    for (size_t orig_s = 0; orig_s < n_surfaces; ++orig_s) {
+      if (compare_surfaces[orig_s * n_surfaces + obs_s]) {
+        ++cnt;
+      }
+    }
+    comp_orig_surf_offsets[obs_s + 1] = comp_orig_surf_offsets[obs_s] + cnt;
+  }
+  std::vector<size_t> comp_orig_surfs(comp_orig_surf_offsets[n_surfaces]);
+  {
+    size_t pos = 0;
+    for (size_t obs_s = 0; obs_s < n_surfaces; ++obs_s) {
+      for (size_t orig_s = 0; orig_s < n_surfaces; ++orig_s) {
+        if (compare_surfaces[orig_s * n_surfaces + obs_s]) {
+          comp_orig_surfs[pos++] = orig_s;
+        }
+      }
+    }
+  }
+
+  std::vector<CCPair> cc_pairs;
+  std::vector<AgainstPair> against_pairs;
+  std::vector<ObsTriCache> obs_tris_cache;
+  std::vector<ObsEdge2D> obs_edges_2d;
+  std::vector<double> az_buf;
+
+  // Cell-to-cell pass iterating obs_idx in strictly ascending 0..n_cells-1 order
+  for (size_t obs_idx = 0; obs_idx < n_cells; ++obs_idx) {
+    if (!cell_is_valid[obs_idx]) {
+      continue;
+    }
+    const size_t obs_surf_idx = static_cast<size_t>(in->cell_surface[obs_idx]);
+    const size_t cs0 = comp_orig_surf_offsets[obs_surf_idx];
+    const size_t cs1 = comp_orig_surf_offsets[obs_surf_idx + 1];
+    if (cs0 == cs1) {
+      continue;
+    }
+
+    const size_t v0 = in->cell_vert_offsets[obs_idx];
+    const size_t v1 = in->cell_vert_offsets[obs_idx + 1];
+    const size_t n_v = v1 - v0;
+    const double* verts = in->cell_verts + v0 * 3;
+
+    const double obs_cx = in->cell_centroids[obs_idx * 3 + 0];
+    const double obs_cy = in->cell_centroids[obs_idx * 3 + 1];
+    const double obs_cz = in->cell_centroids[obs_idx * 3 + 2];
+    const double ball_thresh = in->max_distance + cell_radii[obs_idx];
+
+    const double obs_scx = in->surf_centroids[obs_surf_idx * 3 + 0];
+    const double obs_scy = in->surf_centroids[obs_surf_idx * 3 + 1];
+    const double obs_scz = in->surf_centroids[obs_surf_idx * 3 + 2];
+    const double obs_nx = in->surf_normals[obs_surf_idx * 3 + 0];
+    const double obs_ny = in->surf_normals[obs_surf_idx * 3 + 1];
+    const double obs_nz = in->surf_normals[obs_surf_idx * 3 + 2];
+
+    const size_t t0 = in->cell_tri_offsets[obs_idx];
+    const size_t t1 = in->cell_tri_offsets[obs_idx + 1];
+    obs_tris_cache.resize(t1 - t0);
+    for (size_t t = t0; t < t1; ++t) {
+      ObsTriCache& tc = obs_tris_cache[t - t0];
+      const double* tri = in->cell_tris + t * 9;
+      tc.ax = tri[0]; tc.ay = tri[1]; tc.az = tri[2];
+      tc.bx = tri[3]; tc.by = tri[4]; tc.bz = tri[5];
+      tc.cx = tri[6]; tc.cy = tri[7]; tc.cz = tri[8];
+
+      tc.abx = tc.bx - tc.ax; tc.aby = tc.by - tc.ay; tc.abz = tc.bz - tc.az;
+      tc.acx = tc.cx - tc.ax; tc.acy = tc.cy - tc.ay; tc.acz = tc.cz - tc.az;
+      cross3(tc.abx, tc.aby, tc.abz, tc.acx, tc.acy, tc.acz, tc.nx, tc.ny, tc.nz);
+      tc.norm_len_sq = dot3(tc.nx, tc.ny, tc.nz, tc.nx, tc.ny, tc.nz);
+      tc.norm_len = std::sqrt(tc.norm_len_sq);
+      tc.dot_ab_ab = dot3(tc.abx, tc.aby, tc.abz, tc.abx, tc.aby, tc.abz);
+      tc.dot_ab_ac = dot3(tc.abx, tc.aby, tc.abz, tc.acx, tc.acy, tc.acz);
+      tc.dot_ac_ac = dot3(tc.acx, tc.acy, tc.acz, tc.acx, tc.acy, tc.acz);
+      tc.det = tc.dot_ab_ab * tc.dot_ac_ac - tc.dot_ab_ac * tc.dot_ab_ac;
+      tc.plane_valid = (tc.norm_len_sq >= kTriDistEps) && (std::abs(tc.det) >= kTriDistEps);
+
+      tc.e_ab_x = tc.abx; tc.e_ab_y = tc.aby; tc.e_ab_z = tc.abz;
+      tc.len_ab_sq = tc.dot_ab_ab;
+      tc.e_bc_x = tc.cx - tc.bx; tc.e_bc_y = tc.cy - tc.by; tc.e_bc_z = tc.cz - tc.bz;
+      tc.len_bc_sq = dot3(tc.e_bc_x, tc.e_bc_y, tc.e_bc_z, tc.e_bc_x, tc.e_bc_y, tc.e_bc_z);
+      tc.e_ca_x = tc.ax - tc.cx; tc.e_ca_y = tc.ay - tc.cy; tc.e_ca_z = tc.az - tc.cz;
+      tc.len_ca_sq = dot3(tc.e_ca_x, tc.e_ca_y, tc.e_ca_z, tc.e_ca_x, tc.e_ca_y, tc.e_ca_z);
+    }
+
+    double obs_max_z = -std::numeric_limits<double>::infinity();
+    double obs_min_z = std::numeric_limits<double>::infinity();
+    obs_edges_2d.resize(n_v);
+    for (size_t i = 0; i < n_v; ++i) {
+      const double vz = verts[i * 3 + 2];
+      if (vz > obs_max_z) {
+        obs_max_z = vz;
+      }
+      if (vz < obs_min_z) {
+        obs_min_z = vz;
+      }
+      const size_t j = (i + 1 < n_v) ? (i + 1) : 0;
+      const double ex = verts[j * 3 + 0] - verts[i * 3 + 0];
+      const double ey = verts[j * 3 + 1] - verts[i * 3 + 1];
+      obs_edges_2d[i] = ObsEdge2D{
+        verts[i * 3 + 0], verts[i * 3 + 1],
+        ex, ey,
+        std::max(ex * ex + ey * ey, kTriDistEps)
+      };
+    }
+
+    for (size_t cs = cs0; cs < cs1; ++cs) {
+      const size_t orig_surf = comp_orig_surfs[cs];
+      const bool vis_pair = (visibility_mask[orig_surf * n_surfaces + obs_surf_idx] != 0);
+      const size_t oc0 = surf_valid_cell_offsets[orig_surf];
+      const size_t oc1 = surf_valid_cell_offsets[orig_surf + 1];
+
+      for (size_t oc = oc0; oc < oc1; ++oc) {
+        const size_t orig_idx = surf_valid_cells[oc];
+        const double ox = in->cell_centroids[orig_idx * 3 + 0];
+        const double oy = in->cell_centroids[orig_idx * 3 + 1];
+        const double oz = in->cell_centroids[orig_idx * 3 + 2];
+
+        const double dx_c = ox - obs_cx;
+        const double dy_c = oy - obs_cy;
+        const double dz_c = oz - obs_cz;
+        const double cent_dist = std::sqrt(dx_c * dx_c + dy_c * dy_c + dz_c * dz_c);
+        if (!(cent_dist < ball_thresh)) {
+          continue;
+        }
+
+        double min_dist = std::numeric_limits<double>::infinity();
+        for (size_t k = 0; k < obs_tris_cache.size(); ++k) {
+          const double td = point_to_tri_dist_3d(ox, oy, oz, obs_tris_cache[k]);
+          if (td < min_dist) {
+            min_dist = td;
+          }
+        }
+
+        const double onx = in->cell_normals[orig_idx * 3 + 0];
+        const double ony = in->cell_normals[orig_idx * 3 + 1];
+        const double onz = in->cell_normals[orig_idx * 3 + 2];
+
+        const double plane_gap = std::abs(dot3(ox - obs_scx, oy - obs_scy, oz - obs_scz,
+                                               obs_nx, obs_ny, obs_nz));
+        const double in_plane_offset = std::sqrt(std::max(min_dist * min_dist - plane_gap * plane_gap, 0.0));
+        if ((dot3(onx, ony, onz, obs_nx, obs_ny, obs_nz) < -0.99) &&
+            (plane_gap < in->dist_tol) &&
+            (in_plane_offset < kPlaneTol)) {
+          against_pairs.push_back(AgainstPair{
+            static_cast<int32_t>(orig_idx),
+            static_cast<int32_t>(obs_idx),
+            min_dist
+          });
+        }
+
+        if (!(min_dist < in->max_distance && vis_pair)) {
+          continue;
+        }
+
+        double max_proj = -std::numeric_limits<double>::infinity();
+        double max_hypot = 0.0;
+        az_buf.resize(n_v);
+        for (size_t i = 0; i < n_v; ++i) {
+          const double vx = verts[i * 3 + 0] - ox;
+          const double vy = verts[i * 3 + 1] - oy;
+          const double vz = verts[i * 3 + 2] - oz;
+          const double proj = vx * onx + vy * ony + vz * onz;
+          if (proj > max_proj) {
+            max_proj = proj;
+          }
+          const double h_xy = std::hypot(vx, vy);
+          if (h_xy > max_hypot) {
+            max_hypot = h_xy;
+          }
+          az_buf[i] = py_fmod(kHalfPi - std::atan2(vy, vx), kTwoPi);
+        }
+        const bool in_front = (max_proj > kPlaneTol);
+        const bool inside = wn_pnpoly_2d_strided(ox, oy, verts, n_v);
+
+        double min_ed = std::numeric_limits<double>::infinity();
+        for (size_t i = 0; i < n_v; ++i) {
+          const ObsEdge2D& edge = obs_edges_2d[i];
+          const double px = ox - edge.vx;
+          const double py = oy - edge.vy;
+          double s_m = (px * edge.ex + py * edge.ey) / edge.len_sq;
+          if (s_m < 0.0) {
+            s_m = 0.0;
+          } else if (s_m > 1.0) {
+            s_m = 1.0;
+          }
+          const double nx = edge.vx + s_m * edge.ex;
+          const double ny = edge.vy + s_m * edge.ey;
+          const double ed = std::hypot(ox - nx, oy - ny);
+          if (ed < min_ed) {
+            min_ed = ed;
+          }
+        }
+        const double d_near = std::max(min_ed, kTriDistEps);
+        const double d_far = std::max(max_hypot, kTriDistEps);
+
+        const double dz_top = obs_max_z - oz;
+        const double dz_bot = obs_min_z - oz;
+
+        double max_inc_d;
+        double min_inc_d;
+        if (inside) {
+          max_inc_d = (dz_top > 0.0) ? kHalfPi : std::atan(dz_top / d_far);
+          min_inc_d = (dz_bot < 0.0) ? -kHalfPi : std::atan(dz_bot / d_far);
+        } else {
+          max_inc_d = (dz_top > 0.0) ? std::atan(dz_top / d_near) : std::atan(dz_top / d_far);
+          min_inc_d = (dz_bot < 0.0) ? std::atan(dz_bot / d_near) : std::atan(dz_bot / d_far);
+        }
+
+        double az_min_d = 0.0;
+        double az_max_d = kTwoPi;
+        bool az_wrap = false;
+        largest_gap_azimuth_window(az_buf, inside, az_min_d, az_max_d, az_wrap);
+
+        cc_pairs.push_back(CCPair{
+          static_cast<int32_t>(orig_idx),
+          static_cast<int32_t>(obs_idx),
+          static_cast<float>(min_inc_d),
+          static_cast<float>(max_inc_d),
+          static_cast<float>(az_min_d),
+          static_cast<float>(az_max_d),
+          in_front ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0),
+          az_wrap ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0)
+        });
+      }
+    }
+  }
+
+  // O(N + N_cc) counting-sort bucketing by orig_idx; obs_idx remains strictly ascending inside each bucket
+  const size_t n_cc = cc_pairs.size();
+  std::vector<size_t> cc_offsets(n_cells + 1, 0);
+  for (size_t k = 0; k < n_cc; ++k) {
+    cc_offsets[static_cast<size_t>(cc_pairs[k].orig_idx) + 1]++;
+  }
+  for (size_t c = 0; c < n_cells; ++c) {
+    cc_offsets[c + 1] += cc_offsets[c];
+  }
+  std::vector<CCPair> bucketed_cc(n_cc);
+  {
+    std::vector<size_t> cursor = cc_offsets;
+    for (size_t k = 0; k < n_cc; ++k) {
+      const size_t orig = static_cast<size_t>(cc_pairs[k].orig_idx);
+      bucketed_cc[cursor[orig]++] = cc_pairs[k];
+    }
+    std::vector<CCPair>().swap(cc_pairs);
+  }
+
+  // Shared walls, fully covered cells, and contact cells
+  std::vector<uint8_t> surface_is_opaque(n_surfaces, 1);
+  for (size_t c = 0; c < n_cells; ++c) {
+    if (in->cell_tau[c] > 0.0) {
+      surface_is_opaque[static_cast<size_t>(in->cell_surface[c])] = 0;
+    }
+  }
+
+  std::vector<uint8_t> shared_wall_cells(n_cells, 0);
+  std::vector<int32_t> contact_cell(n_cells, -1);
+  std::vector<double> contact_best_dist(n_cells, std::numeric_limits<double>::infinity());
+  std::vector<uint64_t> shared_pair_keys;
+  std::vector<uint64_t> contact_surf_keys;
+
+  for (size_t k = 0; k < against_pairs.size(); ++k) {
+    const AgainstPair& ap = against_pairs[k];
+    const size_t orig = static_cast<size_t>(ap.orig_idx);
+    const size_t obs_surf = static_cast<size_t>(in->cell_surface[ap.obs_idx]);
+    const bool is_against_opaque = (in->cell_tau[orig] <= 0.0) && (surface_is_opaque[obs_surf] != 0);
+    const uint64_t key = static_cast<uint64_t>(orig) * static_cast<uint64_t>(n_surfaces) +
+                         static_cast<uint64_t>(obs_surf);
+    if (is_against_opaque) {
+      shared_wall_cells[orig] = 1;
+      shared_pair_keys.push_back(key);
+    } else {
+      if (ap.dist < contact_best_dist[orig] ||
+          (ap.dist == contact_best_dist[orig] && (contact_cell[orig] < 0 || ap.obs_idx < contact_cell[orig]))) {
+        contact_best_dist[orig] = ap.dist;
+        contact_cell[orig] = ap.obs_idx;
+      }
+      contact_surf_keys.push_back(key);
+    }
+  }
+  {
+    std::vector<AgainstPair>().swap(against_pairs);
+    std::vector<double>().swap(contact_best_dist);
+  }
+
+  std::sort(shared_pair_keys.begin(), shared_pair_keys.end());
+  shared_pair_keys.erase(std::unique(shared_pair_keys.begin(), shared_pair_keys.end()), shared_pair_keys.end());
+
+  std::sort(contact_surf_keys.begin(), contact_surf_keys.end());
+  contact_surf_keys.erase(std::unique(contact_surf_keys.begin(), contact_surf_keys.end()), contact_surf_keys.end());
+
+  std::vector<uint8_t> fully_covered_cells(n_cells, 0);
+  {
+    std::vector<double> outline_2d;
+    for (size_t k = 0; k < shared_pair_keys.size(); ++k) {
+      const size_t cell_idx = static_cast<size_t>(shared_pair_keys[k] / n_surfaces);
+      const size_t surf_idx = static_cast<size_t>(shared_pair_keys[k] % n_surfaces);
+      if (fully_covered_cells[cell_idx]) {
+        continue;
+      }
+      const double nx = in->surf_normals[surf_idx * 3 + 0];
+      const double ny = in->surf_normals[surf_idx * 3 + 1];
+      const double nz = in->surf_normals[surf_idx * 3 + 2];
+      const double scx = in->surf_centroids[surf_idx * 3 + 0];
+      const double scy = in->surf_centroids[surf_idx * 3 + 1];
+      const double scz = in->surf_centroids[surf_idx * 3 + 2];
+
+      const size_t cv0 = in->cell_vert_offsets[cell_idx];
+      const size_t cv1 = in->cell_vert_offsets[cell_idx + 1];
+      bool is_near_plane = true;
+      for (size_t v = cv0; v < cv1; ++v) {
+        const double d = dot3(in->cell_verts[v * 3 + 0] - scx,
+                              in->cell_verts[v * 3 + 1] - scy,
+                              in->cell_verts[v * 3 + 2] - scz,
+                              nx, ny, nz);
+        if (!(std::abs(d) < in->dist_tol)) {
+          is_near_plane = false;
+          break;
+        }
+      }
+      if (!is_near_plane) {
+        continue;
+      }
+
+      double ux, uy, uz;
+      cross3(nx, ny, nz, 0.0, 0.0, 1.0, ux, uy, uz);
+      const double norm_u = std::sqrt(ux * ux + uy * uy + uz * uz);
+      if (norm_u > 1e-9) {
+        ux /= norm_u;
+        uy /= norm_u;
+        uz /= norm_u;
+      } else {
+        ux = 1.0;
+        uy = 0.0;
+        uz = 0.0;
+      }
+      double wx, wy, wz;
+      cross3(nx, ny, nz, ux, uy, uz, wx, wy, wz);
+
+      const size_t sv0 = in->surf_vert_offsets[surf_idx];
+      const size_t sv1 = in->surf_vert_offsets[surf_idx + 1];
+      const size_t n_sv = sv1 - sv0;
+      outline_2d.resize(n_sv * 2);
+      for (size_t i = 0; i < n_sv; ++i) {
+        const double dx = in->surf_verts[(sv0 + i) * 3 + 0] - scx;
+        const double dy = in->surf_verts[(sv0 + i) * 3 + 1] - scy;
+        const double dz = in->surf_verts[(sv0 + i) * 3 + 2] - scz;
+        outline_2d[i * 2 + 0] = dx * ux + dy * uy + dz * uz;
+        outline_2d[i * 2 + 1] = dx * wx + dy * wy + dz * wz;
+      }
+
+      const size_t n_cv = cv1 - cv0;
+      bool all_covered = true;
+      for (size_t i = 0; i < n_cv; ++i) {
+        const double dx = in->cell_verts[(cv0 + i) * 3 + 0] - scx;
+        const double dy = in->cell_verts[(cv0 + i) * 3 + 1] - scy;
+        const double dz = in->cell_verts[(cv0 + i) * 3 + 2] - scz;
+        const double vx2 = dx * ux + dy * uy + dz * uz;
+        const double vy2 = dx * wx + dy * wy + dz * wz;
+
+        double min_edge_d = std::numeric_limits<double>::infinity();
+        for (size_t e = 0; e < n_sv; ++e) {
+          const size_t en = (e + 1 < n_sv) ? (e + 1) : 0;
+          const double sx0 = outline_2d[e * 2 + 0];
+          const double sy0 = outline_2d[e * 2 + 1];
+          const double ex = outline_2d[en * 2 + 0] - sx0;
+          const double ey = outline_2d[en * 2 + 1] - sy0;
+          const double seg_len_sq = ex * ex + ey * ey;
+          double d2;
+          if (seg_len_sq < kTriDistEps) {
+            d2 = std::hypot(vx2 - sx0, vy2 - sy0);
+          } else {
+            double frac = ((vx2 - sx0) * ex + (vy2 - sy0) * ey) / seg_len_sq;
+            if (frac < 0.0) {
+              frac = 0.0;
+            } else if (frac > 1.0) {
+              frac = 1.0;
+            }
+            d2 = std::hypot(vx2 - (sx0 + frac * ex), vy2 - (sy0 + frac * ey));
+          }
+          if (d2 < min_edge_d) {
+            min_edge_d = d2;
+          }
+        }
+        if (!(wn_pnpoly_2d_flat(vx2, vy2, outline_2d.data(), n_sv) || (min_edge_d < in->dist_tol))) {
+          all_covered = false;
+          break;
+        }
+      }
+      if (all_covered) {
+        fully_covered_cells[cell_idx] = 1;
+      }
+    }
+  }
+  std::vector<uint64_t>().swap(shared_pair_keys);
+
+  std::vector<uint8_t> opaque_contact_cells(n_cells, 0);
+  size_t n_contact_cells = 0;
+  size_t n_opaque_contact_cells = 0;
+  for (size_t c = 0; c < n_cells; ++c) {
+    if (contact_cell[c] >= 0) {
+      ++n_contact_cells;
+      if (in->cell_tau[contact_cell[c]] <= 0.0 && !shared_wall_cells[c]) {
+        opaque_contact_cells[c] = 1;
+        ++n_opaque_contact_cells;
+      }
+    }
+  }
+
+  // CSR offsets into contact_surf_keys per origin cell for O(1) F2.7 checks
+  std::vector<size_t> contact_surf_offsets(n_cells + 1, 0);
+  for (size_t k = 0; k < contact_surf_keys.size(); ++k) {
+    const size_t orig = static_cast<size_t>(contact_surf_keys[k] / n_surfaces);
+    contact_surf_offsets[orig + 1]++;
+  }
+  for (size_t c = 0; c < n_cells; ++c) {
+    contact_surf_offsets[c + 1] += contact_surf_offsets[c];
+  }
+
+  // Apply filters F1, F2.4, F2.5, F2.6, F2.7 and build final CSR candidate windows per origin cell
+  std::vector<size_t> cand_offsets(n_cells + 1, 0);
+  std::vector<CandidateWindow> candidates;
+  candidates.reserve(n_cc);
+
+  size_t passed_f1_cnt = 0;
+  size_t removed_f24 = 0;
+  size_t removed_f25 = 0;
+  size_t removed_f26 = 0;
+  size_t removed_f27 = 0;
+
+  std::vector<uint8_t> f26_group_pass;
+  for (size_t orig_idx = 0; orig_idx < n_cells; ++orig_idx) {
+    const size_t cc0 = cc_offsets[orig_idx];
+    const size_t cc1 = cc_offsets[orig_idx + 1];
+    const bool pass_f1 = (shared_wall_cells[orig_idx] == 0);
+    if (cc0 == cc1) {
+      cand_offsets[orig_idx + 1] = candidates.size();
+      continue;
+    }
+
+    if (pass_f1) {
+      passed_f1_cnt += (cc1 - cc0);
+    }
+
+    // F2.6: compute per-(orig_idx, obs_surf) group pass if vf_limit > 0
+    if (in->vf_limit > 0.0) {
+      f26_group_pass.assign(cc1 - cc0, 1);
+      size_t g_start = cc0;
+      while (g_start < cc1) {
+        const size_t obs_surf = static_cast<size_t>(in->cell_surface[bucketed_cc[g_start].obs_idx]);
+        float g_min_inc = bucketed_cc[g_start].min_inc;
+        float g_max_inc = bucketed_cc[g_start].max_inc;
+        size_t g_end = g_start + 1;
+        while (g_end < cc1 &&
+               static_cast<size_t>(in->cell_surface[bucketed_cc[g_end].obs_idx]) == obs_surf) {
+          if (bucketed_cc[g_end].min_inc < g_min_inc) {
+            g_min_inc = bucketed_cc[g_end].min_inc;
+          }
+          if (bucketed_cc[g_end].max_inc > g_max_inc) {
+            g_max_inc = bucketed_cc[g_end].max_inc;
+          }
+          ++g_end;
+        }
+        const double ox = in->cell_centroids[orig_idx * 3 + 0];
+        const double oy = in->cell_centroids[orig_idx * 3 + 1];
+        const size_t sv0 = in->surf_vert_offsets[obs_surf];
+        const size_t sv1 = in->surf_vert_offsets[obs_surf + 1];
+        az_buf.resize(sv1 - sv0);
+        for (size_t v = sv0; v < sv1; ++v) {
+          const double vx = in->surf_verts[v * 3 + 0] - ox;
+          const double vy = in->surf_verts[v * 3 + 1] - oy;
+          az_buf[v - sv0] = py_fmod(kHalfPi - std::atan2(vy, vx), kTwoPi);
+        }
+        double gaz_min = 0.0;
+        double gaz_max = kTwoPi;
+        bool gaz_wrap = false;
+        largest_gap_azimuth_window(az_buf, false, gaz_min, gaz_max, gaz_wrap);
+
+        const double az_span = gaz_max - gaz_min;
+        const bool is_full_circle = (gaz_min == 0.0) && (gaz_max == kTwoPi);
+        const double delta_az = is_full_circle ? kTwoPi : ((az_span > kPi) ? (kTwoPi - az_span) : az_span);
+        const double delta_sin_inc = std::sin(static_cast<double>(g_max_inc)) -
+                                     std::sin(static_cast<double>(g_min_inc));
+        const double vf_ub = std::max(delta_sin_inc, 0.0) * delta_az / kPi;
+        const uint8_t g_pass = !(vf_ub < in->vf_limit) ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
+        for (size_t k = g_start; k < g_end; ++k) {
+          f26_group_pass[k - cc0] = g_pass;
+        }
+        g_start = g_end;
+      }
+    }
+
+    const double ocx = in->cell_centroids[orig_idx * 3 + 0];
+    const double ocy = in->cell_centroids[orig_idx * 3 + 1];
+    const double ocz = in->cell_centroids[orig_idx * 3 + 2];
+    const size_t cs0 = contact_surf_offsets[orig_idx];
+    const size_t cs1 = contact_surf_offsets[orig_idx + 1];
+    const bool opq_contact = (opaque_contact_cells[orig_idx] != 0);
+
+    for (size_t k = cc0; k < cc1; ++k) {
+      const CCPair& p = bucketed_cc[k];
+      if (!pass_f1) {
+        continue;
+      }
+      const size_t obs_surf = static_cast<size_t>(in->cell_surface[p.obs_idx]);
+      const double obs_faces_orig = dot3(
+          ocx - in->surf_centroids[obs_surf * 3 + 0],
+          ocy - in->surf_centroids[obs_surf * 3 + 1],
+          ocz - in->surf_centroids[obs_surf * 3 + 2],
+          in->surf_normals[obs_surf * 3 + 0],
+          in->surf_normals[obs_surf * 3 + 1],
+          in->surf_normals[obs_surf * 3 + 2]);
+      const bool pass_f24 = (obs_faces_orig > kPlaneTol) && (p.in_front != 0);
+      if (!pass_f24) {
+        ++removed_f24;
+        continue;
+      }
+      const bool pass_f25 = (fully_covered_cells[p.obs_idx] == 0);
+      if (!pass_f25) {
+        ++removed_f25;
+        continue;
+      }
+      const bool pass_f26 = (in->vf_limit > 0.0) ? (f26_group_pass[k - cc0] != 0) : true;
+      if (!pass_f26) {
+        ++removed_f26;
+        continue;
+      }
+
+      bool is_touching_surf = false;
+      if (cs0 < cs1) {
+        const uint64_t key = static_cast<uint64_t>(orig_idx) * static_cast<uint64_t>(n_surfaces) +
+                             static_cast<uint64_t>(obs_surf);
+        for (size_t ck = cs0; ck < cs1; ++ck) {
+          if (contact_surf_keys[ck] == key) {
+            is_touching_surf = true;
+            break;
+          }
+        }
+      }
+      const bool pass_f27 = !is_touching_surf && !opq_contact;
+      if (!pass_f27) {
+        ++removed_f27;
+        continue;
+      }
+
+      candidates.push_back(CandidateWindow{
+        p.obs_idx,
+        p.min_inc,
+        p.max_inc,
+        p.az_min,
+        p.az_max,
+        p.az_wrap
+      });
+    }
+    cand_offsets[orig_idx + 1] = candidates.size();
+  }
+  {
+    std::vector<CCPair>().swap(bucketed_cc);
+    std::vector<size_t>().swap(cc_offsets);
+    std::vector<uint64_t>().swap(contact_surf_keys);
+    std::vector<size_t>().swap(contact_surf_offsets);
+  }
+
+  if (in->verbose != 0) {
+    std::vector<size_t> cells_per_surface(n_surfaces, 0);
+    std::vector<size_t> surface_size(n_surfaces, 0);
+    std::vector<uint8_t> shared_wall_surfaces(n_surfaces, 1);
+    size_t n_sw_cells = 0;
+    size_t n_fc_cells = 0;
+    for (size_t c = 0; c < n_cells; ++c) {
+      const size_t s = static_cast<size_t>(in->cell_surface[c]);
+      surface_size[s]++;
+      if (shared_wall_cells[c]) {
+        ++n_sw_cells;
+      } else {
+        cells_per_surface[s]++;
+        shared_wall_surfaces[s] = 0;
+      }
+      if (fully_covered_cells[c]) {
+        ++n_fc_cells;
+      }
+    }
+    size_t n_sw_surfaces = 0;
+    for (size_t s = 0; s < n_surfaces; ++s) {
+      if (shared_wall_surfaces[s]) {
+        ++n_sw_surfaces;
+      }
+    }
+    size_t n_invalid_cells = 0;
+    for (size_t c = 0; c < n_cells; ++c) {
+      if (!cell_is_valid[c]) {
+        ++n_invalid_cells;
+      }
+    }
+
+    const size_t n_pairs = n_cells * n_cells;
+    const size_t removed_f1 = n_sw_cells * n_cells;
+    size_t removed_f21 = 0;
+    size_t removed_f22 = 0;
+    size_t n_visible = 0;
+    for (size_t orig_s = 0; orig_s < n_surfaces; ++orig_s) {
+      const size_t cps = cells_per_surface[orig_s];
+      removed_f21 += cps * surface_size[orig_s];
+      for (size_t obs_s = 0; obs_s < n_surfaces; ++obs_s) {
+        if (orig_s == obs_s) {
+          continue;
+        }
+        if (visibility_mask[orig_s * n_surfaces + obs_s]) {
+          n_visible += cps * surface_size[obs_s];
+        } else {
+          removed_f22 += cps * surface_size[obs_s];
+        }
+      }
+    }
+    const size_t removed_f23 = n_visible - passed_f1_cnt;
+    const size_t remaining = candidates.size();
+
+    auto print_pct = [n_pairs](size_t count) -> void {
+      if (n_pairs > 0) {
+        std::printf("(%6.2f%%)", 100.0 * static_cast<double>(count) / static_cast<double>(n_pairs));
+      } else {
+        std::printf("(    N/A)");
+      }
+    };
+
+    std::printf("    [obstacle_precalculation] Surfaces: %zu (%zu made only of shared-wall cells); "
+                "cells: %zu (%zu shared-wall cells, %zu of them fully covered; %zu cells with a "
+                "contact cell, %zu of them opaque)\n",
+                n_surfaces, n_sw_surfaces, n_cells, n_sw_cells, n_fc_cells,
+                n_contact_cells, n_opaque_contact_cells);
+    std::printf("    [obstacle_precalculation] Patches: %zu (%zu sky, %zu sink)\n",
+                n_patches, n_sky_patches, n_patches - n_sky_patches);
+    if (n_invalid_cells > 0) {
+      std::printf("    [obstacle_precalculation] WARNING: %zu cell(s) have no valid centroid "
+                  "(polygon not triangulated) and are excluded from every pair\n", n_invalid_cells);
+    }
+    std::printf("    [obstacle_precalculation] (origin cell, obstacle cell) pairs removed by each filter, "
+                "each pair attributed to the first one that applies:\n");
+
+    struct StatRow { const char* tag; const char* name; size_t count; bool is_neg; };
+    const StatRow rows[] = {
+      {"",     "All pairs:",                                  n_pairs,      false},
+      {"F1",   "Origin cell is a shared wall:",               removed_f1,   true},
+      {"F2.1", "Same surface:",                               removed_f21,  true},
+      {"F2.2", "Surfaces not mutually visible:",              removed_f22,  true},
+      {"F2.3", "Obstacle cell beyond max_distance:",          removed_f23,  true},
+      {"F2.4", "Cells not mutually visible:",                 removed_f24,  true},
+      {"F2.5", "Fully covered shared-wall cells:",            removed_f25,  true},
+      {"F2.6", "View-factor bound below vf_limit:",           removed_f26,  true},
+      {"F2.7", "Touching surfaces and opaque contact cells:", removed_f27,  true},
+      {"",     "Remaining for ray tracing:",                  remaining,    false},
+    };
+    for (const StatRow& r : rows) {
+      char num_buf[32];
+      if (r.is_neg) {
+        std::snprintf(num_buf, sizeof(num_buf), "-%zu", r.count);
+      } else {
+        std::snprintf(num_buf, sizeof(num_buf), "%zu", r.count);
+      }
+      std::printf("      %4s  %-48s%16s  ", r.tag, r.name, num_buf);
+      print_pct(r.count);
+      std::printf("\n");
+    }
+    std::printf("\n");
+  }
+
+  // Free precalculation temporary arrays not needed by ray tracing
+  {
+    std::vector<uint8_t>().swap(visibility_mask);
+    std::vector<uint8_t>().swap(compare_surfaces);
+    std::vector<size_t>().swap(surf_valid_cell_offsets);
+    std::vector<size_t>().swap(surf_valid_cells);
+    std::vector<size_t>().swap(comp_orig_surf_offsets);
+    std::vector<size_t>().swap(comp_orig_surfs);
+    std::vector<uint8_t>().swap(fully_covered_cells);
+    std::vector<uint8_t>().swap(opaque_contact_cells);
+  }
+
+  // =========================================================================
+  // Stage 4: ray_tracing
+  // =========================================================================
+  std::vector<size_t> patch_order(n_patches);
+  for (size_t p = 0; p < n_patches; ++p) {
+    patch_order[p] = p;
+  }
+  std::stable_sort(patch_order.begin(), patch_order.end(), [&](size_t a, size_t b) {
+    if (beta_all[a] != beta_all[b]) {
+      return beta_all[a] < beta_all[b];
+    }
+    return phi_all[a] < phi_all[b];
+  });
+
+  std::vector<double> sorted_elevation(n_patches);
+  std::vector<double> sorted_azimuth(n_patches);
+  for (size_t q = 0; q < n_patches; ++q) {
+    const size_t p = patch_order[q];
+    sorted_elevation[q] = beta_all[p];
+    sorted_azimuth[q] = phi_all[p];
+  }
+
+  std::vector<size_t> band_start;
+  std::vector<size_t> band_end;
+  std::vector<double> band_elevation;
+  for (size_t q = 0; q < n_patches; ) {
+    const double elev = sorted_elevation[q];
+    size_t q_end = q + 1;
+    while (q_end < n_patches && sorted_elevation[q_end] == elev) {
+      ++q_end;
+    }
+    band_start.push_back(q);
+    band_end.push_back(q_end);
+    band_elevation.push_back(elev);
+    q = q_end;
+  }
+
+  std::vector<double> band_key(n_patches);
+  for (size_t b = 0; b < band_start.size(); ++b) {
+    const double prefix = static_cast<double>(b) * 10.0;
+    for (size_t q = band_start[b]; q < band_end[b]; ++q) {
+      band_key[q] = prefix + sorted_azimuth[q];
+    }
+  }
+
+  // Precompute barycentric CSR over real triangles of every cell
+  const size_t total_tris = in->cell_tri_offsets[n_cells];
+  std::vector<TriBaryCSR> tris_csr(total_tris);
+  for (size_t t = 0; t < total_tris; ++t) {
+    const double* tri = in->cell_tris + t * 9;
+    TriBaryCSR& tb = tris_csr[t];
+    tb.ax = tri[0]; tb.ay = tri[1]; tb.az = tri[2];
+    tb.ux = tri[3] - tb.ax; tb.uy = tri[4] - tb.ay; tb.uz = tri[5] - tb.az;
+    tb.vx = tri[6] - tb.ax; tb.vy = tri[7] - tb.ay; tb.vz = tri[8] - tb.az;
+    tb.uu = dot3(tb.ux, tb.uy, tb.uz, tb.ux, tb.uy, tb.uz);
+    tb.uv = dot3(tb.ux, tb.uy, tb.uz, tb.vx, tb.vy, tb.vz);
+    tb.vv = dot3(tb.vx, tb.vy, tb.vz, tb.vx, tb.vy, tb.vz);
+    const double det = tb.uu * tb.vv - tb.uv * tb.uv;
+    if (std::abs(det) >= 1e-10) {
+      tb.denom = det;
+      tb.valid = 1;
+    } else {
+      tb.denom = 1.0;
+      tb.valid = 0;
+    }
+  }
+
+  size_t n_rt_candidates = 0;
+  size_t n_rt_candidates_in_window = 0;
+  size_t n_rt_checks = 0;
+  size_t n_rt_hits = 0;
+
+  std::vector<CandBandCache> cand_cache;
+  std::vector<uint8_t> cand_in_win;
+  std::vector<size_t> wrap_r1_end;
+  std::vector<RayHit> hits;
+
+  for (size_t origin_idx = 0; origin_idx < n_cells; ++origin_idx) {
+    int32_t* lbl_row = out->viewed_labels + origin_idx * n_patches;
+    float* tau_row = out->transmissivity_patches + origin_idx * n_patches;
+
+    if (shared_wall_cells[origin_idx]) {
+      out->is_shared_wall[origin_idx] = 1;
+      for (size_t p = 0; p < n_patches; ++p) {
+        lbl_row[p] = HIPATIA_LABEL_NONE;
+        tau_row[p] = 0.0f;
+      }
+      continue;
+    }
+
+    const bool has_contact = (contact_cell[origin_idx] >= 0);
+    if (has_contact) {
+      const int32_t touching = contact_cell[origin_idx];
+      const double touch_tau = in->cell_tau[touching];
+      for (size_t p = 0; p < n_patches; ++p) {
+        if (lbl_row[p] != HIPATIA_LABEL_SELF) {
+          lbl_row[p] = touching;
+          tau_row[p] = static_cast<float>(static_cast<double>(tau_row[p]) * touch_tau);
+        }
+      }
+    }
+
+    const size_t c_start = cand_offsets[origin_idx];
+    const size_t c_end = cand_offsets[origin_idx + 1];
+    const size_t num_cands = c_end - c_start;
+    n_rt_candidates += num_cands;
+    if (num_cands == 0) {
+      continue;
+    }
+
+    const double ox = in->cell_centroids[origin_idx * 3 + 0];
+    const double oy = in->cell_centroids[origin_idx * 3 + 1];
+    const double oz = in->cell_centroids[origin_idx * 3 + 2];
+
+    cand_cache.resize(num_cands);
+    if (in->verbose != 0) {
+      cand_in_win.assign(num_cands, 0);
+    }
+    wrap_r1_end.clear();
+
+    bool any_in_window = false;
+    bool any_wrap = false;
+    for (size_t ci = 0; ci < num_cands; ++ci) {
+      const CandidateWindow& cw = candidates[c_start + ci];
+      CandBandCache& cc = cand_cache[ci];
+      const double min_inc = static_cast<double>(cw.min_inc);
+      const double max_inc = static_cast<double>(cw.max_inc);
+      cc.b_first = static_cast<size_t>(
+          std::lower_bound(band_elevation.begin(), band_elevation.end(), min_inc - kFrustumTol) -
+          band_elevation.begin());
+      cc.b_last = static_cast<size_t>(
+          std::upper_bound(band_elevation.begin(), band_elevation.end(), max_inc + kFrustumTol) -
+          band_elevation.begin());
+      cc.obs_idx = cw.obs_idx;
+      cc.obs_surf = in->cell_surface[cw.obs_idx];
+      cc.az_min = cw.az_min;
+      cc.az_max = cw.az_max;
+      cc.az_wrap = cw.az_wrap;
+      if (cw.az_wrap) {
+        any_wrap = true;
+      }
+      const size_t os = static_cast<size_t>(cc.obs_surf);
+      cc.h = dot3(in->surf_normals[os * 3 + 0],
+                  in->surf_normals[os * 3 + 1],
+                  in->surf_normals[os * 3 + 2],
+                  ox, oy, oz) - plane_offset[os];
+    }
+
+    hits.clear();
+
+    auto process_patch_range = [&](size_t ci, const CandBandCache& cc, size_t r_start, size_t r_end) {
+      const size_t os = static_cast<size_t>(cc.obs_surf);
+      const double nx = in->surf_normals[os * 3 + 0];
+      const double ny = in->surf_normals[os * 3 + 1];
+      const double nz = in->surf_normals[os * 3 + 2];
+      const size_t obs_tri0 = in->cell_tri_offsets[cc.obs_idx];
+      const size_t obs_tri1 = in->cell_tri_offsets[cc.obs_idx + 1];
+      const uint64_t hit_surf_offset = static_cast<uint64_t>(os);
+
+      for (size_t q = r_start; q < r_end; ++q) {
+        const size_t patch = patch_order[q];
+        if (lbl_row[patch] == HIPATIA_LABEL_SELF) {
+          continue;
+        }
+        any_in_window = true;
+        if (in->verbose != 0) {
+          cand_in_win[ci] = 1;
+        }
+
+        const double ax = out->a_all[patch * 3 + 0];
+        const double ay = out->a_all[patch * 3 + 1];
+        const double az = out->a_all[patch * 3 + 2];
+        const double a_dot_n = ax * nx + ay * ny + az * nz;
+        if (!(a_dot_n < -1e-10)) {
+          continue;
+        }
+        ++n_rt_checks;
+
+        const double t = cc.h / (-a_dot_n);
+        const double px = ox + t * ax;
+        const double py = oy + t * ay;
+        const double pz = oz + t * az;
+
+        bool inside = false;
+        for (size_t tid = obs_tri0; tid < obs_tri1; ++tid) {
+          const TriBaryCSR& tb = tris_csr[tid];
+          if (!tb.valid) {
+            continue;
+          }
+          const double wx = px - tb.ax;
+          const double wy = py - tb.ay;
+          const double wz = pz - tb.az;
+          const double wu = wx * tb.ux + wy * tb.uy + wz * tb.uz;
+          const double wv = wx * tb.vx + wy * tb.vy + wz * tb.vz;
+          const double r = (tb.vv * wu - tb.uv * wv) / tb.denom;
+          const double s = (tb.uu * wv - tb.uv * wu) / tb.denom;
+          if (r >= -kTriEdgeTol && s >= -kTriEdgeTol && (r + s) <= 1.0 + kTriEdgeTol) {
+            inside = true;
+            break;
+          }
+        }
+        if (inside) {
+          const uint64_t key = static_cast<uint64_t>(patch) * static_cast<uint64_t>(n_surfaces) +
+                               hit_surf_offset;
+          hits.push_back(RayHit{key, static_cast<int32_t>(patch), cc.obs_idx, t});
+        }
+      }
+    };
+
+    // Pass 1 (run1 for all candidates and their bands)
+    for (size_t ci = 0; ci < num_cands; ++ci) {
+      const CandBandCache& cc = cand_cache[ci];
+      const double az_min = static_cast<double>(cc.az_min);
+      const double az_max = static_cast<double>(cc.az_max);
+      const bool wrap = (cc.az_wrap != 0);
+      for (size_t b = cc.b_first; b < cc.b_last; ++b) {
+        const size_t b_s = band_start[b];
+        const size_t b_e = band_end[b];
+        const double prefix = static_cast<double>(b) * 10.0;
+        const double k_min = prefix + az_min;
+        const double k_max = prefix + az_max;
+
+        size_t r1_s;
+        size_t r1_e;
+        if (wrap) {
+          r1_s = b_s;
+          r1_e = static_cast<size_t>(
+              std::upper_bound(band_key.begin() + b_s, band_key.begin() + b_e, k_min + kFrustumTol) -
+              band_key.begin());
+          wrap_r1_end.push_back(r1_e);
+        } else {
+          r1_s = static_cast<size_t>(
+              std::lower_bound(band_key.begin() + b_s, band_key.begin() + b_e, k_min - kFrustumTol) -
+              band_key.begin());
+          r1_e = static_cast<size_t>(
+              std::upper_bound(band_key.begin() + b_s, band_key.begin() + b_e, k_max + kFrustumTol) -
+              band_key.begin());
+        }
+        if (r1_s < r1_e) {
+          process_patch_range(ci, cc, r1_s, r1_e);
+        }
+      }
+    }
+
+    // Pass 2 (run2 for wrapped azimuth candidates)
+    if (any_wrap) {
+      size_t wrap_pos = 0;
+      for (size_t ci = 0; ci < num_cands; ++ci) {
+        const CandBandCache& cc = cand_cache[ci];
+        if (!cc.az_wrap) {
+          continue;
+        }
+        const double az_max = static_cast<double>(cc.az_max);
+        for (size_t b = cc.b_first; b < cc.b_last; ++b) {
+          const size_t b_s = band_start[b];
+          const size_t b_e = band_end[b];
+          const size_t r1_e = wrap_r1_end[wrap_pos++];
+          const double k_max = static_cast<double>(b) * 10.0 + az_max;
+          size_t r2_s = static_cast<size_t>(
+              std::lower_bound(band_key.begin() + b_s, band_key.begin() + b_e, k_max - kFrustumTol) -
+              band_key.begin());
+          if (r2_s < r1_e) {
+            r2_s = r1_e;
+          }
+          if (r2_s < b_e) {
+            process_patch_range(ci, cc, r2_s, b_e);
+          }
+        }
+      }
+    }
+
+    if (in->verbose != 0) {
+      for (size_t ci = 0; ci < num_cands; ++ci) {
+        if (cand_in_win[ci]) {
+          ++n_rt_candidates_in_window;
+        }
+      }
+    }
+
+    if (!any_in_window || hits.empty()) {
+      continue;
+    }
+
+    // Group by (patch, surface) preserving Pass-1-before-Pass-2 order on ties
+    std::stable_sort(hits.begin(), hits.end(), [](const RayHit& a, const RayHit& b) {
+      return a.key < b.key;
+    });
+
+    size_t idx = 0;
+    while (idx < hits.size()) {
+      const int32_t patch = hits[idx].patch;
+      double best_t = std::numeric_limits<double>::infinity();
+      int32_t best_obs = -1;
+
+      while (idx < hits.size() && hits[idx].patch == patch) {
+        const uint64_t cur_key = hits[idx].key;
+        const int32_t first_obs = hits[idx].obs;
+        const double first_t = hits[idx].t;
+        ++n_rt_hits;
+
+        const size_t p_idx = static_cast<size_t>(patch);
+        tau_row[p_idx] = static_cast<float>(
+            static_cast<double>(tau_row[p_idx]) * in->cell_tau[first_obs]);
+
+        if (first_t < best_t) {
+          best_t = first_t;
+          best_obs = first_obs;
+        }
+
+        while (idx < hits.size() && hits[idx].key == cur_key) {
+          ++idx;
+        }
+      }
+
+      if (!has_contact && best_obs >= 0) {
+        lbl_row[static_cast<size_t>(patch)] = best_obs;
+      }
+    }
+  }
+
+  if (in->verbose != 0) {
+    const size_t n_no_window = n_rt_candidates - n_rt_candidates_in_window;
+    auto print_rt_pct = [n_rt_candidates](size_t val) -> void {
+      if (n_rt_candidates > 0) {
+        std::printf("(%6.2f%%)", 100.0 * static_cast<double>(val) / static_cast<double>(n_rt_candidates));
+      } else {
+        std::printf("(N/A)");
+      }
+    };
+    char no_win_buf[32];
+    std::snprintf(no_win_buf, sizeof(no_win_buf), "-%zu", n_no_window);
+    std::printf("    [ray_tracing] Candidate (origin cell, obstacle cell) pairs, from obstacles_precalculation: %zu\n",
+                n_rt_candidates);
+    std::printf("      %4s  %-52s%12s  ", "F3", "No patch direction inside the window of the cell:", no_win_buf);
+    print_rt_pct(n_no_window);
+    std::printf("\n");
+    std::printf("      %4s  %-52s%12zu  ", "", "Checked:", n_rt_candidates_in_window);
+    print_rt_pct(n_rt_candidates_in_window);
+    std::printf("\n");
+    std::printf("    [ray_tracing] (origin cell, obstacle cell, patch) checks: %zu, of which hits: %zu\n\n",
+                n_rt_checks, n_rt_hits);
+  }
+
+  // Free ray-tracing scratch arrays before view factors
+  {
+    std::vector<CandidateWindow>().swap(candidates);
+    std::vector<size_t>().swap(cand_offsets);
+    std::vector<TriBaryCSR>().swap(tris_csr);
+    std::vector<size_t>().swap(patch_order);
+    std::vector<double>().swap(sorted_elevation);
+    std::vector<double>().swap(sorted_azimuth);
+    std::vector<size_t>().swap(band_start);
+    std::vector<size_t>().swap(band_end);
+    std::vector<double>().swap(band_elevation);
+    std::vector<double>().swap(band_key);
+    std::vector<CandBandCache>().swap(cand_cache);
+    std::vector<uint8_t>().swap(cand_in_win);
+    std::vector<size_t>().swap(wrap_r1_end);
+    std::vector<RayHit>().swap(hits);
+    std::vector<uint8_t>().swap(shared_wall_cells);
+    std::vector<int32_t>().swap(contact_cell);
+  }
+
+  // =========================================================================
+  // Stage 5 & 6: Fused calculate_weights_sky_patches + calculate_view_factors
+  // =========================================================================
+  const size_t vf_stride = n_cells + 2;
+  std::fill_n(out->view_factors, n_cells * vf_stride, 0.0f);
+
+  std::vector<size_t> sky_indices;
+  sky_indices.reserve(n_sky_patches);
+  for (size_t p = 0; p < n_patches; ++p) {
+    if (out->patch_data[p * 4 + 2] > 0.0) {
+      sky_indices.push_back(p);
+    }
+  }
+  const size_t n_sky_actual = sky_indices.size();
+
+  // Compute view_factors row-by-row in sequential order over viewed_labels
+  for (size_t c = 0; c < n_cells; ++c) {
+    const double nx = in->cell_normals[c * 3 + 0];
+    const double ny = in->cell_normals[c * 3 + 1];
+    const double nz = in->cell_normals[c * 3 + 2];
+    const int32_t* lbl_row = out->viewed_labels + c * n_patches;
+    float* vf_row = out->view_factors + c * vf_stride;
+
+    double sink_acc = 0.0;
+    double sky_acc = 0.0;
+
+    for (size_t p = 0; p < n_patches; ++p) {
+      const int32_t lbl = lbl_row[p];
+      if (lbl == HIPATIA_LABEL_SELF || lbl == HIPATIA_LABEL_NONE) {
+        continue;
+      }
+      const double ax = out->a_all[p * 3 + 0];
+      const double ay = out->a_all[p * 3 + 1];
+      const double az = out->a_all[p * 3 + 2];
+      const double dot_val = ax * nx + ay * ny + az * nz;
+      const double cos_angle = (dot_val > 0.0) ? dot_val : 0.0;
+      const double contrib = 4.0 * out->patch_data[p * 4 + 3] * cos_angle;
+
+      if (lbl == HIPATIA_LABEL_SINK) {
+        sink_acc += contrib;
+      } else if (lbl == HIPATIA_LABEL_SKY) {
+        sky_acc += contrib;
+      } else if (lbl >= 0 && static_cast<size_t>(lbl) < n_cells) {
+        const size_t col = static_cast<size_t>(lbl);
+        vf_row[col] = static_cast<float>(static_cast<double>(vf_row[col]) + contrib);
+      }
+    }
+
+    vf_row[n_cells] = static_cast<float>(sink_acc);
+    vf_row[n_cells + 1] = static_cast<float>(sky_acc);
+  }
+
+  // Compute weights_sky_patches row-major (sky_idx * n_cells + cell_idx) with [E, U, -N] axes
+  for (size_t sky_idx = 0; sky_idx < n_sky_actual; ++sky_idx) {
+    const size_t p = sky_indices[sky_idx];
+    const double px = out->a_all[p * 3 + 0];
+    const double py = out->a_all[p * 3 + 2];
+    const double pz = -out->a_all[p * 3 + 1];
+    const double omega = out->patch_data[p * 4 + 3] * 4.0 * kPi;
+    double* w_row = out->weights_sky_patches + sky_idx * n_cells;
+
+    for (size_t c = 0; c < n_cells; ++c) {
+      if (out->viewed_labels[c * n_patches + p] == HIPATIA_LABEL_SKY) {
+        const double nx = in->cell_normals[c * 3 + 0];
+        const double ny = in->cell_normals[c * 3 + 2];
+        const double nz = -in->cell_normals[c * 3 + 1];
+        const double d = nx * px + ny * py + nz * pz;
+        w_row[c] = (d > 0.0) ? (d * omega) : 0.0;
+      } else {
+        w_row[c] = 0.0;
+      }
+    }
+  }
+  if (n_sky_actual < n_sky_patches) {
+    std::fill(out->weights_sky_patches + n_sky_actual * n_cells,
+              out->weights_sky_patches + n_sky_patches * n_cells,
+              0.0);
+  }
+
+  const auto t_end = std::chrono::steady_clock::now();
+  out->proc_time_seconds = std::chrono::duration<double>(t_end - t_start).count();
+  return 0;
+}
+
+}  // extern "C"

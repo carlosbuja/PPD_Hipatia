@@ -75,6 +75,14 @@ Capturas -> practice/infrastructure/input_loader.py
 | **MPI / Álgebra / Debug** | `mpirun (Open MPI) 5.0.7`, `libopenblas-dev 0.3.29`, `liblapacke-dev 3.12.1`, `valgrind 3.24.0` | Cadena completa instalada |
 | **VCS / CLI** | `git` + `gh 2.46.0` | Protección Multi-PC en `.gitignore` |
 
+### 3.1b Equipo Secundario Multi-PC (PC-Casa — `DESKTOP-ER0FP09`, WSL2)
+| Componente | Especificación Verificada | Observaciones |
+| :--- | :--- | :--- |
+| **CPU** | `AMD Ryzen 5 3600 6-Core Processor` | 12 hilos lógicos expuestos en WSL2 (`0-11`) |
+| **GPU** | `NVIDIA GeForce RTX 2060` | Entorno de desarrollo/validación B1 en PC-Casa |
+| **Python** | `Python 3.13.5` | Entorno aislado en `.venv/` |
+| **Compilador C/C++** | `g++ (Debian 14.2.0-19) 14.2.0` + `cmake version 3.31.6` | Compilación local `Release` y `Sanitize` verificada |
+
 ### 3.2 Clúster Objetivo de Evaluación (4 Nodos)
 - **Por nodo:** CPU Intel híbrida (**6 P-cores / 12 hilos + 8 E-cores = 20 hilos lógicos**) + **1× NVIDIA RTX 3050** (~9 TFLOPS FP32, **1:64 en FP64**).
 - **Total clúster:** 80 hilos lógicos + 4 GPUs.
@@ -85,6 +93,7 @@ Capturas -> practice/infrastructure/input_loader.py
 
 Se ha desplegado la arquitectura de **7 agentes especializados + Orquestador (0)** con sus 8 *system prompts* en `.agents/prompts/` y sus **8 skills** en `.agents/skills/` (enlazadas en `.gemini/skills -> ../.agents/skills`):
 - `hipatia-contract-guard`, `python-profiler-oracle`, `cpp-flat-porting`, `numeric-validator-19`, `hpc-parallelizer`, `benchmark-methodology`, `step-by-step-documenter`, `git-sync-gatekeeper`.
+- **Política activa de modelos LLM (`AGENTS.md` / `CLAUDE.md`):** Prioridad exclusiva sobre la familia Google Gemini de última generación en T3 Code (`Orchestrator (Carbon / Neon / Argon)` y `Gemini 4 Carbon / Hydrogen / Neon`), excluyendo modelos de Claude por limitación de cuota de tokens y prohibiendo los alias heredados `pro`, `flash` y `flash_lite`.
 
 ---
 

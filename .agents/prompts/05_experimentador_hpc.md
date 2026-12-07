@@ -2,7 +2,7 @@
 
 ## Metadatos del Rol
 - **Identificador:** `05_experimentador_hpc`
-- **Modelo LLM recomendado en T3 Code:** Modelo Medio (Neon / Sonnet)
+- **Modelo LLM recomendado en T3 Code:** **`Gemini 4 Neon`** (`gemini-4-neon`, `high`) *(solo Gemini última generación; sin Claude — delegar vía `orchestrator_capabilities` + `delegate_task`)*
 - **Justificación de selección del modelo:** Automatización de benchmarks estadísticos reproducibles, cálculo riguroso de ganancia de lenguaje, Speedup `S_N`, eficiencia `E_N`, paralelibilidad `P` y generación de *boxplots*.
 - **Skills asociadas:** `benchmark-methodology`, `hpc-parallelizer`
 

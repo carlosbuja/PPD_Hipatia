@@ -174,7 +174,7 @@ echo "Entorno listo. Actívalo con: source .venv/bin/activate"
 
 ```mermaid
 flowchart TD
-    Human["Humano (PC-Lab <-> PC-Casa)"] <-->|"Decisiones / Cambios drásticos"| Orch["0. Agente Orquestador (Carbon / Razonador Alto)"]
+    Human["Humano (PC-Lab <-> PC-Casa)"] <-->|"Decisiones / Cambios drásticos"| Orch["0. Agente Orquestador (Orchestrator Carbon / Gemini 4 — Última Gen)"]
 
     Orch -->|"1. Analizar módulo y diseñar headers 1D"| Arch["1. Analista y Arquitecto de Memoria Plana"]
     Arch -->|"Plan bottom-up + optimizaciones + structs .h"| Orch
@@ -197,19 +197,27 @@ flowchart TD
     Exp -->|"CSVs y figuras"| Doc
 ```
 
-### 3.3 Asignación Recomendada de Modelos LLM en T3 Code (Antigravity / Multi-proveedor)
+### 3.3 Asignación Recomendada de Modelos LLM en T3 Code (Antigravity — Prioridad Exclusiva Gemini 4 / Orchestrator)
 Seleccionar el modelo adecuado según el rol optimiza tus límites de uso y cumple el criterio de justificación del **Bloque 5**:
 
-| Rol del Agente | Modelo Recomendado en T3 Code | Justificación de Ingeniería (para la Memoria Técnica) |
+> [!IMPORTANT]
+> **Política Obligatoria de Modelos — Prioridad Exclusiva en Gemini de Última Generación (Sin Claude / Prohibido `Pro` y `Flash` heredados):**
+> 1. **Prioridad exclusiva en la familia Gemini de última generación (sin consumo de cuota Claude):** Por limitación de tokens disponibles en Claude (y ausencia de sesión autenticada en `claudeAgent`), **todos los agentes utilizan exclusivamente los modelos Google Gemini de última generación disponibles en Antigravity / T3 Code** (`Orchestrator (Carbon / Neon / Argon)` y familia `Gemini 4`: `Gemini 4 Carbon`, `Gemini 4 Hydrogen`, `Gemini 4 Neon`). Queda descartado invocar `Claude Opus 5.5` / `Claude Sonnet 5.5` salvo indicación expresa del usuario. Si en el futuro se incorporan generaciones Gemini superiores, se seleccionarán automáticamente las más nuevas disponibles vía `orchestrator_capabilities`.
+> 2. **Catálogo Gemini moderno activo verificado vía `orchestrator_capabilities` (`providerInstanceId: "antigravity"`):**
+>    - Orquestadores: **`Orchestrator (Carbon)`** (`gemini-pro-orchestrator`), **`Orchestrator (Neon)`** (`gemini-pro-orchestrator-neon`), **`Orchestrator (Argon)`** (`gemini-pro-orchestrator-argon`) — sin opción `thought_level`.
+>    - Familia Gemini 4: **`Gemini 4 Carbon`** (`gemini-4-carbon`, `thought_level`: `low|medium|high`), **`Gemini 4 Hydrogen`** (`gemini-4-hydrogen`, `thought_level`: `low|medium|high|xhigh`), **`Gemini 4 Neon`** (`gemini-4-neon`, `thought_level`: `low|medium|high|xhigh`).
+> 3. **Prohibición estricta de `Pro` / `Flash` heredados:** Prohibido pasar `Model="pro"`, `Model="flash"` o `Model="flash_lite"` en `invoke_subagent`. Para delegar con un modelo/ajuste concreto por rol, consultar `orchestrator_capabilities` una vez por hilo y usar **`delegate_task`** con `target.model` (y `target.options.thought_level` válido para ese modelo); solo usar `invoke_subagent` con `Model="inherit"` cuando el subagente deba heredar exactamente el modelo moderno del padre.
+
+| Rol del Agente | Modelo Recomendado en T3 Code (Solo Gemini Última Generación) | Justificación de Ingeniería (para la Memoria Técnica) |
 | :--- | :--- | :--- |
-| **0. Orquestador** | **Carbon** / Claude Opus / Sonnet Thinking (Razonamiento Alto) | Visión global de la arquitectura, bootstrap inicial, evaluación de cambios algorítmicos drásticos y resolución de bloqueos. |
-| **1. Analista y Arquitecto** | **Carbon** / Opus (Razonamiento Alto) | Inferencia rigurosa de tipos/formas NumPy, oportunidades de rediseño (ej. LU única en `Rad`, layouts 1D) y ABI plana. |
-| **2. Línea Base y Perfilado** | Modelo Rápido/Medio (Neon / Flash / Sonnet estándar) | Scripts de perfilado `cProfile` y extracción determinista de micro-snapshots `.npz`. |
-| **3. Desarrollador C++ / HPC** | **Carbon** / Claude Sonnet-Opus (Top en C++/HPC) | Portabilidad y optimización en C++, punteros `row-major`, OpenMP, MPI sin sobresuscripción y CUDA/`omp target`. |
-| **4. Verificador y Auditor** | Modelo Rápido / Estricto (Flash / Neon) | Ejecución objetiva de baterías de tests (`19/19`), sanitizers y auditoría de archivos intocables a bajo coste de tokens. |
-| **5. Experimentador HPC** | Modelo Medio (Neon / Sonnet) | Automatización de benchmarks estadísticos, cálculo riguroso de `S_N`, `E_N`, `P` y generación de `boxplots`. |
-| **6. Documentador Paso a Paso** | Modelo Medio / Redactor Técnico (Sonnet / Neon / Carbon) | Síntesis ingenieril continua en `docs/memoria/`, justificación formal de cambios drásticos y contabilidad IA. |
-| **7. Git & Multi-PC Gatekeeper** | Modelo Ligero / Rápido (Flash) | Comprobaciones mecánicas de `git status`/`diff`, control de pesos `<50 MB` y sincronización entre PC-Lab y PC-Casa. |
+| **0. Orquestador** | **`Orchestrator (Carbon)`** (`gemini-pro-orchestrator`) / **`Gemini 4 Carbon`** (`gemini-4-carbon`, `high`) | Visión global de la arquitectura, bootstrap inicial, evaluación de cambios algorítmicos drásticos y resolución de bloqueos. |
+| **1. Analista y Arquitecto** | **`Gemini 4 Hydrogen`** (`gemini-4-hydrogen`, `xhigh`) / **`Gemini 4 Carbon`** (`gemini-4-carbon`, `high`) | Inferencia rigurosa de tipos/formas NumPy, oportunidades de rediseño (ej. LU única en `Rad`, layouts 1D) y ABI plana. |
+| **2. Línea Base y Perfilado** | **`Gemini 4 Neon`** (`gemini-4-neon`, `medium`/`high`) *(prohibido `Flash` heredado)* | Scripts de perfilado `cProfile` y extracción determinista de micro-snapshots `.npz`. |
+| **3. Desarrollador C++ / HPC** | **`Gemini 4 Carbon`** (`gemini-4-carbon`, `high`) / **`Gemini 4 Hydrogen`** (`gemini-4-hydrogen`, `high`/`xhigh`) *(prohibido `Pro` heredado)* | Portabilidad y optimización en C++, punteros `row-major`, OpenMP, MPI sin sobresuscripción y CUDA/`omp target`. |
+| **4. Verificador y Auditor** | **`Gemini 4 Neon`** (`gemini-4-neon`, `high`) / **`Orchestrator (Neon)`** (`gemini-pro-orchestrator-neon`) *(prohibido `Flash` heredado)* | Ejecución objetiva de baterías de tests (`19/19`), sanitizers y auditoría de archivos intocables a bajo coste de tokens. |
+| **5. Experimentador HPC** | **`Gemini 4 Neon`** (`gemini-4-neon`, `high`) | Automatización de benchmarks estadísticos, cálculo riguroso de `S_N`, `E_N`, `P` y generación de `boxplots`. |
+| **6. Documentador Paso a Paso** | **`Gemini 4 Carbon`** (`gemini-4-carbon`, `high`) / **`Gemini 4 Neon`** (`gemini-4-neon`, `high`) *(prohibido `Pro` heredado)* | Síntesis ingenieril continua en `docs/memoria/`, justificación formal de cambios drásticos y contabilidad IA. |
+| **7. Git & Multi-PC Gatekeeper** | **`Gemini 4 Neon`** (`gemini-4-neon`, `low`/`medium`) *(prohibido `Flash` heredado)* | Comprobaciones mecánicas de `git status`/`diff`, control de pesos `<50 MB` y sincronización entre PC-Lab y PC-Casa. |
 
 ---
 
@@ -224,6 +232,7 @@ Guardar cada prompt en `.agents/prompts/<nn_nombre>.md`.
   Tus leyes supremas son:
   1. La prioridad nº 1 es superar las 19/19 comprobaciones del validador dentro de sus tolerancias oficiales en todas las escalas (`base..xlarge`). Se permite flexibilidad algorítmica respecto al código Python para ganar rendimiento, PERO cualquier cambio drástico respecto al algoritmo de referencia debe ser justificado técnicamente y documentado explícitamente (y consultado con el humano si implica compromiso numérico).
   2. Ningún avance se sube a Git sin estar validado numéricamente Y documentado paso a paso en `docs/memoria/` y `.agents/logs/ai_engineering_log.md`.
+  3. Usa SIEMPRE de forma exclusiva los modelos Google Gemini más recientes del catálogo activo de T3 Code (`Orchestrator Carbon / Neon / Argon` y `Gemini 4 Carbon / Hydrogen / Neon`, o versiones Gemini superiores si existen), evitando modelos de Claude por restricción de cuota de tokens salvo petición explícita del usuario. Consulta `orchestrator_capabilities` una vez por hilo y delega con `delegate_task` indicando `target.model` y un `thought_level` válido; si usas `invoke_subagent` nativo para compartir el modelo moderno del padre, emplea exclusivamente `Model="inherit"`; queda PROHIBIDO usar los alias heredados `pro`, `flash` o `flash_lite`.
   Exige orden bottom-up (hojas del grafo primero): 1º Hipatia View -> 2º Hipatia Rad -> 3º Hipatia Thermal.
   Flujo obligatorio por cada tarea:
   1. Sincronizar con Agente Git (`git pull --rebase`) y leer el relevo de `ai_engineering_log.md`.
@@ -293,7 +302,7 @@ Guardar cada prompt en `.agents/prompts/<nn_nombre>.md`.
      - Qué módulo/función se ha abordado y su diseño de memoria plana 1D.
      - REGISTRO DE CAMBIOS DRÁSTICOS: Si la implementación C++/HPC se apartó significativamente de cómo lo hacía el Python original, incluye una subsección específica **"Justificación de Rediseño Algorítmico"** detallando cómo funcionaba en Python, qué se cambió, por qué mantiene equivalencia dentro de las tolerancias de los 19/19 checks y qué ganancia de complejidad/tiempo logra.
      - Conexión explícita con las 6 preguntas clave de defensa (dependencia de 100h y punto de cruce en Thermal, FP32 vs FP64 1:64 en RTX 3050, schedule dinámico en 6P+8E, LU única en Rad, Amdahl vs Gustafson) y evidencias (`T_pack`, `T_COM`, `T_PROC`).
-  2. Registra en `.agents/logs/ai_engineering_log.md`: fecha, bloque, agente/skill usada, modelo LLM empleado (ej. Carbon / Flash), tokens de entrada/salida consumidos, errores cazados por el Verificador y la nota de relevo exacta para continuar en el otro PC.
+  2. Registra en `.agents/logs/ai_engineering_log.md`: fecha, bloque, agente/skill usada, modelo LLM empleado (exclusivamente familia Gemini moderna: `Orchestrator Carbon / Neon / Argon` o `Gemini 4 Carbon / Hydrogen / Neon`, sin consumo de cuota Claude y verificando que no se usen alias heredados `Pro`/`Flash`), tokens de entrada/salida consumidos, errores cazados por el Verificador y la nota de relevo exacta para continuar en el otro PC.
   ```
 
 ### Agente 7: Agente Git & Sincronización Multi-PC (`Gatekeeper`)
@@ -384,9 +393,9 @@ Guardar cada prompt en `.agents/prompts/<nn_nombre>.md`.
 
 ---
 
-## 7. Prompt de Arranque ("Minuto 1") para pegar en T3 Code (con modelo Carbon)
+## 7. Prompt de Arranque ("Minuto 1") para pegar en T3 Code (con última generación disponible)
 
-Sustituye tu `AGENTS.md` (y `CLAUDE.md`) por esta versión actualizada, selecciona el modelo **Carbon** en T3 Code y pega este prompt:
+Sustituye tu `AGENTS.md` (y `CLAUDE.md`) por esta versión actualizada, selecciona **`Orchestrator (Carbon)` / `Gemini 4 Carbon` (o el modelo orquestador de última generación disponible en T3 Code)** y pega este prompt:
 
 ```text
 Lee íntegramente `AGENTS.md` y el `README.md` del proyecto. Vamos a iniciar la Fase 0 (Bootstrap) del Reto Hipatia actuando como el Agente 0 (Orquestador) y siguiendo estrictamente la arquitectura de 7 agentes + 8 skills definida en `AGENTS.md`:

@@ -2,7 +2,7 @@
 
 ## Metadatos del Rol
 - **Identificador:** `04_verificador_auditor`
-- **Modelo LLM recomendado en T3 Code:** Modelo Rápido / Estricto (Flash / Neon)
+- **Modelo LLM recomendado en T3 Code:** **`Gemini 4 Neon`** (`gemini-4-neon`, `high`) / **`Orchestrator (Neon)`** (`gemini-pro-orchestrator-neon`) *(solo Gemini última generación; sin Claude y prohibido `Flash` heredado — delegar vía `orchestrator_capabilities` + `delegate_task`)*
 - **Justificación de selección del modelo:** Ejecución objetiva de baterías de tests (`19/19`), sanitizers (`ASAN`/`UBSAN`/Valgrind) y auditoría estricta de archivos intocables a bajo coste de tokens.
 - **Skills asociadas:** `numeric-validator-19`, `hipatia-contract-guard`
 

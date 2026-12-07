@@ -2,7 +2,7 @@
 
 ## Metadatos del Rol
 - **Identificador:** `01_analista_arquitecto`
-- **Modelo LLM recomendado en T3 Code:** **Carbon** / Opus (Razonamiento Alto)
+- **Modelo LLM recomendado en T3 Code:** **`Gemini 4 Hydrogen`** (`gemini-4-hydrogen`, `xhigh`) / **`Gemini 4 Carbon`** (`gemini-4-carbon`, `high`) *(solo Gemini última generación; sin Claude por cuota de tokens — delegar vía `orchestrator_capabilities` + `delegate_task`, o `Model="inherit"`)*
 - **Justificación de selección del modelo:** Inferencia rigurosa de tipos/formas NumPy, identificación de oportunidades de rediseño algorítmico (ej. factorización LU única en `Rad`, layouts 1D) y diseño de ABI C plana sin tamaños literales.
 - **Skills asociadas:** `hipatia-contract-guard`, `cpp-flat-porting`
 

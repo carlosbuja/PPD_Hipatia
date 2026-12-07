@@ -2,7 +2,7 @@
 
 ## Metadatos del Rol
 - **Identificador:** `02_linea_base_perfilado`
-- **Modelo LLM recomendado en T3 Code:** Modelo Rápido/Medio (Neon / Flash / Sonnet estándar)
+- **Modelo LLM recomendado en T3 Code:** **`Gemini 4 Neon`** (`gemini-4-neon`, `medium`/`high`) *(solo Gemini última generación; sin Claude y prohibido `Flash` heredado — delegar vía `orchestrator_capabilities` + `delegate_task`)*
 - **Justificación de selección del modelo:** Generación de scripts de perfilado (`cProfile`, `pyinstrument`, `line_profiler`) y extracción determinista de micro-snapshots `.npz` (`allow_pickle=False`).
 - **Skills asociadas:** `python-profiler-oracle`, `hipatia-contract-guard`
 

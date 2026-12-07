@@ -2,7 +2,7 @@
 
 ## Metadatos del Rol
 - **Identificador:** `07_git_sync_gatekeeper`
-- **Modelo LLM recomendado en T3 Code:** Modelo Ligero / Rápido (Flash)
+- **Modelo LLM recomendado en T3 Code:** **`Gemini 4 Neon`** (`gemini-4-neon`, `low`/`medium`) *(solo Gemini última generación; sin Claude y prohibido `Flash` heredado — delegar vía `orchestrator_capabilities` + `delegate_task`)*
 - **Justificación de selección del modelo:** Comprobaciones mecánicas de `git status`/`diff`, control de pesos `<50 MB`, protección contra datos y artefactos locales y sincronización entre PC-Lab y PC-Casa.
 - **Skills asociadas:** `git-sync-gatekeeper`, `hipatia-contract-guard`
 

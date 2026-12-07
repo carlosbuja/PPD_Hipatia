@@ -1,0 +1,205 @@
+{
+  "phase": "B1_Hito_1_1_View_Python_Profile",
+  "sky_model": "isotropic",
+  "sizes": {
+    "base": {
+      "dimensions": {
+        "n_surfaces": 62,
+        "n_cells": 1416,
+        "n_patches": 2282
+      },
+      "warmup_runs": 1,
+      "summary_verbose_false": {
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          {
+            "create_patches": 0.000821,
+            "prepare_cells": 0.019322,
+            "obstacles_precalculation": 0.937104,
+            "ray_tracing": 0.653903,
+            "calculate_weights_sky_patches": 0.196994,
+            "calculate_view_factors": 0.25184,
+            "total_s": 2.059992
+          },
+          {
+            "create_patches": 0.000841,
+            "prepare_cells": 0.018497,
+            "obstacles_precalculation": 0.925958,
+            "ray_tracing": 0.685206,
+            "calculate_weights_sky_patches": 0.200641,
+            "calculate_view_factors": 0.259478,
+            "total_s": 2.090629
+          },
+          {
+            "create_patches": 0.000928,
+            "prepare_cells": 0.01936,
+            "obstacles_precalculation": 1.056368,
+            "ray_tracing": 0.657251,
+            "calculate_weights_sky_patches": 0.219874,
+            "calculate_view_factors": 0.243589,
+            "total_s": 2.197378
+          }
+        ],
+        "total": {
+          "median_s": 2.090629,
+          "mean_s": 2.115999,
+          "min_s": 2.059992,
+          "max_s": 2.197378
+        },
+        "stages": {
+          "create_patches": {
+            "median_s": 0.000841,
+            "mean_s": 0.000863,
+            "min_s": 0.000821,
+            "max_s": 0.000928,
+            "pct_of_total_median": 0.04,
+            "pct_of_total_mean": 0.04
+          },
+          "prepare_cells": {
+            "median_s": 0.019322,
+            "mean_s": 0.01906,
+            "min_s": 0.018497,
+            "max_s": 0.01936,
+            "pct_of_total_median": 0.92,
+            "pct_of_total_mean": 0.9
+          },
+          "obstacles_precalculation": {
+            "median_s": 0.937104,
+            "mean_s": 0.973143,
+            "min_s": 0.925958,
+            "max_s": 1.056368,
+            "pct_of_total_median": 44.82,
+            "pct_of_total_mean": 45.99
+          },
+          "ray_tracing": {
+            "median_s": 0.657251,
+            "mean_s": 0.665453,
+            "min_s": 0.653903,
+            "max_s": 0.685206,
+            "pct_of_total_median": 31.44,
+            "pct_of_total_mean": 31.45
+          },
+          "calculate_weights_sky_patches": {
+            "median_s": 0.200641,
+            "mean_s": 0.205837,
+            "min_s": 0.196994,
+            "max_s": 0.219874,
+            "pct_of_total_median": 9.6,
+            "pct_of_total_mean": 9.73
+          },
+          "calculate_view_factors": {
+            "median_s": 0.25184,
+            "mean_s": 0.251636,
+            "min_s": 0.243589,
+            "max_s": 0.259478,
+            "pct_of_total_median": 12.05,
+            "pct_of_total_mean": 11.89
+          }
+        }
+      },
+      "verbose_true_run": {
+        "timings_s": {
+          "create_patches": 0.000763,
+          "prepare_cells": 0.018358,
+          "obstacles_precalculation": 0.93993,
+          "ray_tracing": 0.698268,
+          "calculate_weights_sky_patches": 0.203705,
+          "calculate_view_factors": 0.247532,
+          "total_s": 2.108562
+        },
+        "overhead_vs_median_s": 0.017933,
+        "overhead_vs_median_pct": 0.86,
+        "overhead_vs_mean_s": -0.007437,
+        "overhead_vs_mean_pct": -0.35,
+        "captured_stdout": "    [obstacle_precalculation] Surfaces: 62 (6 made only of shared-wall cells); cells: 1416 (48 shared-wall cells, 44 of them fully covered; 14 cells with a contact cell, 13 of them opaque)\n    [obstacle_precalculation] Patches: 2282 (1141 sky, 1141 sink), resolution 'high'\n    [obstacle_precalculation] (origin cell, obstacle cell) pairs removed by each filter, each pair attributed to the first one that applies:\n            All pairs:                                               2005056  (100.00%)\n        F1  Origin cell is a shared wall:                             -67968  (  3.39%)\n      F2.1  Same surface:                                            -676766  ( 33.75%)\n      F2.2  Surfaces not mutually visible:                           -559930  ( 27.93%)\n      F2.3  Obstacle cell beyond max_distance:                       -581363  ( 28.99%)\n      F2.4  Cells not mutually visible:                               -55972  (  2.79%)\n      F2.5  Fully covered shared-wall cells:                           -3556  (  0.18%)\n      F2.6  View-factor bound below vf_limit:                             -0  (  0.00%)\n      F2.7  Touching surfaces and opaque contact cells:                   -0  (  0.00%)\n            Remaining for ray tracing:                                 59501  (  2.97%)\n\n    [ray_tracing] Candidate (origin cell, obstacle cell) pairs, from obstacles_precalculation: 59501\n        F3  No patch direction inside the window of the cell:         -16564  (27.84%)\n            Checked:                                                   42937  (72.16%)\n    [ray_tracing] (origin cell, obstacle cell, patch) checks: 568194, of which hits: 429875\n\n"
+      }
+    },
+    "medium": {
+      "dimensions": {
+        "n_surfaces": 62,
+        "n_cells": 2832,
+        "n_patches": 4652
+      },
+      "warmup_runs": 1,
+      "summary_verbose_false": {
+        "n_repetitions": 2,
+        "raw_runs_s": [
+          {
+            "create_patches": 0.001797,
+            "prepare_cells": 0.059882,
+            "obstacles_precalculation": 1.828405,
+            "ray_tracing": 2.580289,
+            "calculate_weights_sky_patches": 1.149778,
+            "calculate_view_factors": 0.966718,
+            "total_s": 6.586876
+          },
+          {
+            "create_patches": 0.001908,
+            "prepare_cells": 0.090846,
+            "obstacles_precalculation": 1.90657,
+            "ray_tracing": 2.838311,
+            "calculate_weights_sky_patches": 1.039834,
+            "calculate_view_factors": 1.01069,
+            "total_s": 6.888168
+          }
+        ],
+        "total": {
+          "median_s": 6.737522,
+          "mean_s": 6.737522,
+          "min_s": 6.586876,
+          "max_s": 6.888168
+        },
+        "stages": {
+          "create_patches": {
+            "median_s": 0.001853,
+            "mean_s": 0.001853,
+            "min_s": 0.001797,
+            "max_s": 0.001908,
+            "pct_of_total_median": 0.03,
+            "pct_of_total_mean": 0.03
+          },
+          "prepare_cells": {
+            "median_s": 0.075364,
+            "mean_s": 0.075364,
+            "min_s": 0.059882,
+            "max_s": 0.090846,
+            "pct_of_total_median": 1.12,
+            "pct_of_total_mean": 1.12
+          },
+          "obstacles_precalculation": {
+            "median_s": 1.867487,
+            "mean_s": 1.867487,
+            "min_s": 1.828405,
+            "max_s": 1.90657,
+            "pct_of_total_median": 27.72,
+            "pct_of_total_mean": 27.72
+          },
+          "ray_tracing": {
+            "median_s": 2.7093,
+            "mean_s": 2.7093,
+            "min_s": 2.580289,
+            "max_s": 2.838311,
+            "pct_of_total_median": 40.21,
+            "pct_of_total_mean": 40.21
+          },
+          "calculate_weights_sky_patches": {
+            "median_s": 1.094806,
+            "mean_s": 1.094806,
+            "min_s": 1.039834,
+            "max_s": 1.149778,
+            "pct_of_total_median": 16.25,
+            "pct_of_total_mean": 16.25
+          },
+          "calculate_view_factors": {
+            "median_s": 0.988704,
+            "mean_s": 0.988704,
+            "min_s": 0.966718,
+            "max_s": 1.01069,
+            "pct_of_total_median": 14.67,
+            "pct_of_total_mean": 14.67
+          }
+        }
+      }
+    }
+  }
+}
