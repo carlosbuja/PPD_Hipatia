@@ -11,11 +11,15 @@
 - **Cero literales:** Sin constantes `1416`, `2282`, `4652`, `9362`, `21242`, `61`, `305`, `1220`, `3050` ni `8760` fijas en C/C++. Toda reserva e indexación deriva dinámicamente de los argumentos recibidos en tiempo de ejecución.
 - **Precisión numérica:** `double` (FP64) obligatorio en cálculos geométricos críticos, acumuladores de balance y en todo `Thermal` (`atol=1e-8`); almacenamiento mixto `double`/`float` en salidas de `View` (`transmissivity_patches` y `view_factors` en FP32 idénticos al oráculo Python).
 - **Contratos ABI C puros (`extern "C"`):**
-  - [`cpp/include/hipatia_flat_types.h`](file:///home/pc-home/hipatia-ppd/cpp/include/hipatia_flat_types.h): Define la enumeración `HipatiaViewLabel` para codificar en enteros `int32_t` sin objetos Python las etiquetas de visibilidad por parche: `HIPATIA_LABEL_SELF = -1`, `HIPATIA_LABEL_SKY = -2`, `HIPATIA_LABEL_SINK = -3`, `HIPATIA_LABEL_NONE = -4` (los valores `>= 0` identifican el índice plano de la celda obstáculo impactada).
-  - [`cpp/include/hipatia_view.h`](file:///home/pc-home/hipatia-ppd/cpp/include/hipatia_view.h):
+  - [`cpp/include/hipatia_flat_types.h`](/home/PPD/hipatia-ppd/cpp/include/hipatia_flat_types.h): Define la enumeración `HipatiaViewLabel` para codificar en enteros `int32_t` sin objetos Python las etiquetas de visibilidad por parche (`HIPATIA_LABEL_SELF = -1`, `HIPATIA_LABEL_SKY = -2`, `HIPATIA_LABEL_SINK = -3`, `HIPATIA_LABEL_NONE = -4`, o `0..N-1`), además de las enumeraciones de `Rad`: `HipatiaBeamMode` (`EUCLIDEAN = 0`, `ANGULAR = 1`, `AVERAGE = 2`), `HipatiaSkyModel` (`ISOTROPIC = 0`, `ANISOTROPIC_PEREZ = 1`) y `HipatiaRadMetricIndex` (`0..9`, `HIPATIA_RAD_METRIC_COUNT = 10`).
+  - [`cpp/include/hipatia_view.h`](/home/PPD/hipatia-ppd/cpp/include/hipatia_view.h):
     - `HipatiaViewInput`: Agrupa dimensiones dinámicas (`n_surfaces`, `n_cells`, `n_bands`, `band_growth`), parámetros físicos/tolerancias (`max_distance`, `dist_tol`, `vf_limit`, `verbose`) y punteros `const` a buffers planos 1D/CSR de superficies y celdas.
-    - `HipatiaViewOutput`: Recibe punteros a buffers NumPy pre-alojados en Python ([`practice/student/geometry_model.py`](file:///home/pc-home/hipatia-ppd/practice/student/geometry_model.py)) para escritura directa *zero-copy* desde C++, además del campo escalar `double proc_time_seconds` cronometrado internamente con `std::chrono::steady_clock`.
+    - `HipatiaViewOutput`: Recibe punteros a buffers NumPy pre-alojados en Python ([`practice/student/geometry_model.py`](/home/PPD/hipatia-ppd/practice/student/geometry_model.py)) para escritura directa *zero-copy* desde C++, además del campo escalar `double proc_time_seconds` cronometrado internamente con `std::chrono::steady_clock`.
     - Funciones ABI exportadas: `size_t hipatia_view_patch_count(size_t n_bands, size_t band_growth)` e `int hipatia_view_run(const HipatiaViewInput* in, HipatiaViewOutput* out)` (devuelve `0` en éxito o códigos negativos `-1..-9` ante violaciones de contrato ABI).
+  - [`cpp/include/hipatia_rad.h`](/home/PPD/hipatia-ppd/cpp/include/hipatia_rad.h):
+    - `HipatiaRadInput`: Agrupa dimensiones dinámicas (`n_surfaces`, `n_cells`, `n_patches`, `n_timesteps`, `n_months`, `hours_per_day`), modos (`beam_mode`, `sky_model`), parámetros del terreno (`terrain_first_cell_idx`, `terrain_reflectivity`, `aperture_area`), calendario dinámico (`month_hour_offsets`) y punteros `const` planos 1D reutilizados *zero-copy* desde `district._hipatia_flat_view` y `district.patches_data`.
+    - `HipatiaRadOutput`: Recibe punteros a los buffers NumPy pre-alojados en [`practice/student/radiation_model.py`](/home/PPD/hipatia-ppd/practice/student/radiation_model.py) (`beam/diffuse/reflected/global`, `unoccluded_beam/diffuse`, `surf_unoccluded_reflected` compartido por superficie, `monthly_metrics`, `annual_metrics`), junto a los 6 escalares del balance energético en Joules, diagnósticos horarios y cronometraje interno por subetapa (`proc_time_seconds`, `beam_time_seconds`, `diffuse_time_seconds`, `reflected_lu_time_seconds`, `reflected_solve_time_seconds`, `epilogue_time_seconds`).
+    - Función ABI exportada: `int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out)` (devuelve `0` en éxito o códigos negativos `-1..-11` ante violaciones de contrato ABI o fallo en factorización/resolución LU).
 
 ### Tabla de Tensores Planos 1D y CSR
 
@@ -45,7 +49,22 @@ Sea $S = \text{n\_surfaces}$, $N = \text{n\_cells}$, $P = \text{n\_patches}$, $V
 | `View` | Salida | `transmissivity_patches` | $N \times P$ | `float*` | Transmisividad acumulada por rayo; FP32 como Python con multiplicación previa en `double`. |
 | `View` | Salida | `weights_sky_patches` | $(P / 2) \times N$ | `double*` | Pesos sólido $\times \cos\theta$ (`sky_idx * N + c`); FP64 estricto (`atol=1e-8`, `rtol=1e-9`). |
 | `View` | Salida | `view_factors` | $N \times (N + 2)$ | `float*` | Matriz densa de factores de vista (`[0..N-1]`, `Sink`, `Sky`); FP32 acumulado en `double`. |
-| `Rad` | — | *(Por completar en Hito 1.2)* | — | — | — |
+| `Rad` | Entrada | `month_hour_offsets` | $M + 1$ ($M=12$ o $0$) | `const size_t*` | Offsets horarios mensuales dinámicos (`NULL` si simulación sub-anual). |
+| `Rad` | Entrada | `surf_zenith` | $S$ | `const double*` | Cenit normal por superficie para factor de vista al terreno sin oclusión. |
+| `Rad` | Entrada | `cell_surface` | $N$ | `const int32_t*` | Índice de superficie padre $[0, S-1]$ por celda (enlace a `surf_unoccluded_reflected`). |
+| `Rad` | Entrada | `cell_normals` | $N \times 3$ | `const double*` | Normales `[E, N, U]` de celda; cuantizadas internamente vía `float` para fidelidad de signo rasante. |
+| `Rad` | Entrada | `cell_areas` | $N$ | `const double*` | Áreas de polígono ($m^2$) para el balance energético anual. |
+| `Rad` | Entrada | `cell_rho` | $N$ | `const double*` | Reflectividad de onda corta $\rho_i$ para sistema de radiosidad y balance. |
+| `Rad` | Entrada | `cell_tau` | $N$ | `const double*` | Transmisividad $\tau_i$ para pérdidas de radiación transmitida reflejada. |
+| `Rad` | Entrada | `patch_data` | $P \times 4$ | `const double*` | `[Patch_ID, az_rad, el_rad, area_fraction]` procedente de `View`. |
+| `Rad` | Entrada | `a_all` | $P \times 3$ | `const double*` | Vectores dirección unitarios `[E, N, U]` de parches en FP64. |
+| `Rad` | Entrada | `transmissivity_patches` | $N \times P$ | `const float*` | Matriz plana *zero-copy* de transmisividades (`district._hipatia_flat_view`). |
+| `Rad` | Entrada | `view_factors` | $N \times (N + 2)$ | `const float*` | Factores de vista densos `[0..N-1, Sink, Sky]` *zero-copy*. |
+| `Rad` | Entrada | `solar_az_deg`, `solar_elev_deg`, `beam_horiz`, `diffuse_horiz` | $T$ c/u | `const double*` | Series meteorológicas horarias (`T` dinámico; cuantizadas 1D `float` en modelo Perez). |
+| `Rad` | Salida | `beam_irradiance`, `diffuse_irradiance`, `reflected_irradiance`, `global_irradiance`, `unoccluded_beam_irradiance`, `unoccluded_diffuse_irradiance` | $N \times T$ c/u | `float*` | Series horarias por celda ($W/m^2$) enlazadas *zero-copy* a `cell.<comp>_irradiance['hour']`. |
+| `Rad` | Salida | `surf_unoccluded_reflected` | $S \times T$ | `float*` | Irradiancia reflejada sin obstáculos compartida *zero-copy* por todas las celdas de cada superficie. |
+| `Rad` | Salida | `monthly_metrics` | $N \times 10 \times M$ | `float*` | Métricas mensuales (`(c * 10 + k) * M + m`) contiguas por `(celda, métrica)`. |
+| `Rad` | Salida | `annual_metrics` | $N \times 10$ | `double*` | Métricas anuales en FP64 (`beam_sun_hours` exacto entero en `[0, T]`). |
 | `Thermal` | — | *(Por completar en Hito 1.3)* | — | `double` | Obligatorio por `atol=1e-8` |
 
 ---
@@ -135,9 +154,78 @@ Verificación ejecutada por [`benchmarks/measure_view_b1.py`](file:///home/pc-ho
 
 ## 3. Hito 1.2 — `Hipatia Rad` (Secuencial C++17 + LU Única)
 
-- **Funciones portadas:** `beam_irradiance`, `diffuse_irradiance` (`isotropic` y `anisotropic-perez`), `reflected_irradiance`, `global_irradiance`, `energy_balance`.
-- **Compilación y ASAN/UBSAN:** *(Pendiente)*
-- **Validación Micro + Macro (19/19):** *(Pendiente)*
+- **Funciones portadas en [`cpp/src/rad/hipatia_rad.cpp`](/home/PPD/hipatia-ppd/cpp/src/rad/hipatia_rad.cpp):** `calculate_beam_irradiance` (modos `euclidean`, `angular` y `average`), `calculate_diffuse_irradiance_isotropic`, `calculate_diffuse_irradiance_anisotropic_perez` (modelo de Perez 1993), `calculate_reflected_irradiance` (factorización LU única `LAPACKE_dgetrf` + resolución `LAPACKE_dgetrs` + producto `cblas_dgemm`), `calculate_global_irradiance`, `calculate_annual_cell_shading_metrics` y `calculate_energy_balance`.
+- **Puente Python `ctypes`:** [`practice/student/radiation_model.py`](/home/PPD/hipatia-ppd/practice/student/radiation_model.py) consume *zero-copy* los tensores planos de `district._hipatia_flat_view` ([`practice/student/geometry_model.py`](/home/PPD/hipatia-ppd/practice/student/geometry_model.py)) (`T_pack_in_s ≈ 0,8–1,4 ms`), pre-aloja las matrices de salida NumPy (compartiendo `surf_unoccluded_reflected` por superficie padre), ejecuta `hipatia_rad_run` con OpenBLAS fijado a 1 hilo y enlaza vistas 1D contiguas sobre cada `cell` (`T_unpack_out_s ≈ 4,8–10,2 ms`).
+
+### 3.1 Perfilado Python por Etapa en PC-Lab (`Intel(R) Core(TM) i5-14400F`)
+
+Mediciones ejecutadas mediante [`benchmarks/profile_and_snapshot_rad_b1.py`](/home/PPD/hipatia-ppd/benchmarks/profile_and_snapshot_rad_b1.py) con `OPENBLAS_NUM_THREADS=1` y registradas en [`benchmarks/results/b1_rad_profile_python.json`](/home/PPD/hipatia-ppd/benchmarks/results/b1_rad_profile_python.json) (1 *warm-up* descartado; `verbose=False` con 3 repeticiones en `base` y 2 en `medium`; más 1 ejecución `verbose=True` en `base` con sobrecoste de `+0,039398 s` / `+2,49 %` en `isotropic` y `+0,092763 s` / `+2,26 %` en `anisotropic`).
+
+| Etapa de `Hipatia Rad` | `base iso` Mediana (s) | `%` | `base aniso` Mediana (s) | `%` | `medium iso` Mediana (s) | `%` | `medium aniso` Mediana (s) | `%` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `calculate_beam_irradiance` | `0,289250` | `18,26 %` | `0,301761` | `7,36 %` | `0,851410` | `15,70 %` | `0,862744` | `6,12 %` |
+| `calculate_diffuse_irradiance` | `0,037655` | `2,38 %` | `2,533386` | **`61,77 %`** | `0,118614` | `2,19 %` | `8,695982` | **`61,65 %`** |
+| `calculate_reflected_irradiance` | `0,988148` | **`62,40 %`** | `1,016390` | `24,78 %` | `3,941185` | **`72,66 %`** | `4,004265` | `28,39 %` |
+| `calculate_global_irradiance` | `0,015893` | `1,00 %` | `0,016952` | `0,41 %` | `0,034442` | `0,63 %` | `0,031258` | `0,22 %` |
+| `calculate_annual_cell_shading_metrics` | `0,214006` | `13,51 %` | `0,214443` | `5,23 %` | `0,433468` | `7,99 %` | `0,447443` | `3,17 %` |
+| `calculate_energy_balance` | `0,021506` | `1,36 %` | `0,021717` | `0,53 %` | `0,045040` | `0,83 %` | `0,063171` | `0,45 %` |
+| **Total `T_Python` (mediana)** | **`1,583678`** | **`100 %`** | **`4,101138`** | **`100 %`** | **`5,424166`** | **`100 %`** | **`14,104870`** | **`100 %`** |
+
+**Análisis de cuellos de botella y escalado (`base` $\rightarrow$ `medium`):**
+- En `isotropic`, `calculate_reflected_irradiance` concentra el `62,40 %` en `base` y sube al `72,66 %` (`3,99×`) en `medium` porque resolver el sistema denso $N \times N$ y multiplicar $\text{VF} \cdot J$ escala con $O(N^2 \cdot T)$, mientras que `annual_cell_shading_metrics` (`13,51 %` en `base`) penaliza al iterar en Python celda a celda sobre 12 meses.
+- En `anisotropic`, el modelo de Perez (`calculate_diffuse_irradiance_anisotropic_perez`) domina ~`61,7 %` en ambas escalas (`2,53 s` $\rightarrow$ `8,70 s`, `3,43×`) al calcular `arccos`, `exp`, luminancias $(P \times T)$ y productos matriciales $(N \times P) \times (P \times T)$ sobre todos los parches y todas las horas (incluidas nocturnas y semiesfera inferior).
+
+### 3.2 Compilación (`Release` y `Sanitize`), Auditoría de Contrato y ASAN/UBSAN
+
+- **Configuración CMake ([`cpp/CMakeLists.txt`](/home/PPD/hipatia-ppd/cpp/CMakeLists.txt)):** Añade [`cpp/src/rad/hipatia_rad.cpp`](/home/PPD/hipatia-ppd/cpp/src/rad/hipatia_rad.cpp) a `hipatia_cpp` y el binario [`cpp/tests/test_rad_sanitize.cpp`](/home/PPD/hipatia-ppd/cpp/tests/test_rad_sanitize.cpp) (`test_rad_sanitize`), localizando `OpenBLAS 0.3.29` y `LAPACKE` mediante `PkgConfig` (con respaldo `find_library`/`find_path`) e incluyendo sus headers como `SYSTEM PRIVATE`. Se definen `FORCE_OPENBLAS_COMPLEX_STRUCT` y `LAPACK_COMPLEX_STRUCTURE` antes de `<cblas.h>`/`<lapacke.h>` para compatibilidad estricta con `-std=c++17 -Wall -Wextra -Werror`.
+  - **Perfil `Release` (`cpp/build`):** `-O3 -Wall -Wextra -Werror` $\rightarrow$ **0 errores, 0 warnings**.
+  - **Perfil `Sanitize` (`cpp/build-sanitize`):** `-O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer` $\rightarrow$ **0 errores, 0 warnings**.
+- **Auditoría de Contrato y Control Monohilo BLAS:**
+  - `git diff` sobre `modules/`, `practice/infrastructure/`, `practice/run_practice.py` y `data/`: **0 cambios**.
+  - `0` tamaños literales prohibidos (`1416`, `2832`, `5664`, `11328`, `2282`, `4652`, `9362`, `21242`, `61`, `305`, `1220`, `3050`, `8760`, `8761`) y `0` rutas `data/references/` o `expected/` en `cpp/` y `practice/student/`.
+  - `os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')` antes de importar `numpy` / precargar `libhipatia_cpp.so` en `geometry_model.py` y `radiation_model.py`, reforzado con llamada débil `openblas_set_num_threads(1)` dentro de `hipatia_rad_run`, garantizando ejecución estrictamente monohilo en B1.
+- **Ejecución limpia con sanitizers (`OPENBLAS_NUM_THREADS=1 ./cpp/build-sanitize/test_view_sanitize` y `test_rad_sanitize`):**
+  1. **Guardas ABI (`-1..-4`) y micro-test sintético (`3` superficies / `3` celdas):** Verifica los 3 modos de directa (`euclidean`, `angular`, `average`) $\times$ 2 modelos de cielo (`isotropic`, `anisotropic-perez`), finitud total y residuo algebraico independiente `< 1e-11` sobre el sistema $3 \times 3$.
+  2. **Snapshots binarios planos (`HRAD` v1, `.oracle_snapshots/rad/base_rad_isotropic_flat.bin` y `base_rad_anisotropic_flat.bin`, `322.104.584` bytes c/u):** `0` discrepancias en `beam_sun_hours`, `max_abs = 0,0` en `beam_irradiance`, errores máximos `3,052e-5` / `1,373e-4 W/m²` en `diffuse`, `4,578e-5` / `5,341e-5 W/m²` en `reflected` y `3,981e-3` / `4,850e-3 MWh` en balance energético (`tol = 0,05 MWh`).
+  - **Resultado:** **0 fugas de memoria (LSAN), 0 errores de acceso (ASAN) y 0 comportamientos indefinidos (UBSAN)**.
+
+### 3.3 Validación Micro (`.oracle_snapshots/rad/`) y Macro (`19/19 OK`)
+
+Verificación ejecutada por [`benchmarks/measure_rad_b1.py`](/home/PPD/hipatia-ppd/benchmarks/measure_rad_b1.py) y almacenada en [`benchmarks/results/b1_rad_cpp_seq.json`](/home/PPD/hipatia-ppd/benchmarks/results/b1_rad_cpp_seq.json) (`0` NaN, `0` Inf, `exceed_count = 0` en los 14 grupos de comprobación para ambos cielos):
+
+| Tensor / Grupo de Comprobación | Forma | Tipo | `atol` / `rtol` | `iso` `max_abs_err` (`max_rel`) | `aniso` `max_abs_err` (`max_rel`) | Estado |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `beam_irradiance` | `(1416, 8760)` | `float32` | `1e-4` / `1e-6` | `0,0` (`0,0`) | `0,0` (`0,0`) | **OK** |
+| `diffuse_irradiance` | `(1416, 8760)` | `float32` | `1e-4` / `1e-6` | `3,052e-5` (`2,242e-7`) | `1,373e-4` (`4,012e-6`) | **OK** |
+| `reflected_irradiance` | `(1416, 8760)` | `float32` | `1e-4` / `1e-6` | `4,578e-5` (`6,639e-7`) | `5,341e-5` (`9,323e-7`) | **OK** |
+| `global_irradiance` | `(1416, 8760)` | `float32` | `1e-4` / `1e-6` | `1,221e-4` (`3,385e-7`) | `1,831e-4` (`1,229e-6`) | **OK** |
+| `unoccluded_beam_irradiance` | `(1416, 8760)` | `float32` | `1e-4` / `1e-6` | `0,0` (`0,0`) | `0,0` (`0,0`) | **OK** |
+| `unoccluded_diffuse_irradiance` | `(1416, 8760)` | `float32` | `1e-4` / `1e-6` | `1,526e-5` (`1,188e-7`) | `9,155e-5` (`1,292e-6`) | **OK** |
+| `unoccluded_reflected_irradiance` | `(1416, 8760)` | `float32` | `1e-4` / `1e-6` | `3,052e-5` (`1,191e-7`) | `3,052e-5` (`1,188e-7`) | **OK** |
+| `monthly_irradiance_metrics` | `(1416, 4, 12)` | `float32` | `0,1` / `2e-6` | `3,125e-2` (`2,343e-7`) | `1,562e-2` (`2,382e-7`) | **OK** |
+| `monthly_ratio_metrics` | `(1416, 5, 12)` | `float32` | `1e-5` / `2e-6` | `3,576e-7` (`3,467e-7`) | `4,768e-7` (`3,181e-7`) | **OK** |
+| `monthly_beam_sun_hours` | `(1416, 12)` | `float32` | `0` / `0` (exact) | `0,0` (`0,0`) | `0,0` (`0,0`) | **OK** |
+| `annual_irradiance_metrics` | `(1416, 4)` | `float64` | `0,1` / `2e-6` | `2,200e-1` (`1,983e-7`) | `2,262e-1` (`1,693e-7`) | **OK** |
+| `annual_ratio_metrics` | `(1416, 5)` | `float64` | `1e-5` / `2e-6` | `1,817e-7` (`2,241e-7`) | `1,959e-7` (`1,814e-7`) | **OK** |
+| `annual_beam_sun_hours` | `(1416,)` | `float64` | `0` / `0` (exact) | `0,0` (`0,0`) | `0,0` (`0,0`) | **OK** |
+| `energy_balance_mwh` | `(6,)` | `float64` | `0,05` / `1e-6` | `3,981e-3` (`5,774e-6`) | `4,850e-3` (`6,169e-6`) | **OK** |
+
+- **Validación Macro Oficial (`python -m practice.run_practice`):** **`19/19 [OK]` (`RESULTADO GLOBAL: CORRECTO`, `0` NaN/Inf en `practice/outputs/report.json`)** superada en las 5 ejecuciones verificadas sin recompilar `libhipatia_cpp.so`:
+  - `base` ($N=1.416, P=2.282, T=8.760$): `isotropic` (`global_irradiance` max err `1,221e-4`, `energy_balance` `4,960e-3`) y `anisotropic` (`global_irradiance` `1,831e-4`, `energy_balance` `4,850e-3`) $\rightarrow$ **`19/19 OK`**.
+  - `medium` ($N=2.832, P=4.652, T=8.760$): `isotropic` (`global_irradiance` `1,831e-4`, `energy_balance` `8,161e-4`) y `anisotropic` (`global_irradiance` `1,831e-4`, `energy_balance` `1,590e-3`) $\rightarrow$ **`19/19 OK`**.
+  - `large` ($N=5.664, P=9.362, T=8.760$): `anisotropic` (`global_irradiance` `1,526e-4`, `components` `1,068e-4`, `energy_balance` `2,757e-3`) $\rightarrow$ **`19/19 OK`**.
+
+### 3.4 Conexión con las Cuestiones Clave de Defensa (B1 / B2 / B3 / B4)
+
+1. **Desglose LU única $O(N^3)$ vs resolución horaria $O(N^2 \cdot K_{\text{rad}})$ en `reflected_irradiance`:** En Python, `np.linalg.solve(A, B)` ya ejecutaba internamente LAPACK/BLAS en `float32`, por lo que portar a C++17 monohilo **subiendo además a precisión FP64 (`double`)** permite aislar con exactitud el coste: la factorización LU única `LAPACKE_dgetrf` solo tarda **`0,0364 s`** en `base` (`4,2 %` de `T_PROC`) y **`0,2873 s`** en `medium` (`9,5 %` de `T_PROC`), mientras que la resolución `LAPACKE_dgetrs` + multiplicación `cblas_dgemm` sobre $K_{\text{rad}} = 4.129$ horas activas concentra **`0,6223 s`** (`base`) y **`2,2374 s`** (`medium`). Al quedar ya separado de Python y formulado sobre BLAS Nivel-3, en **Bloque 2 y Bloque 3** habilitar paralelismo OpenMP + OpenBLAS multihilo acelerará directamente ese `71–74 %` del cómputo (`isotropic`) sin sobresuscripción.
+2. **Viabilidad FP32 en GPU RTX 3050 (Cuestión B4 — recorte 1:64 en FP64):** Durante el portado se detectaron las fronteras exactas de sensibilidad numérica: `cell_normals` cuantizadas vía `float` preservan el signo exacto en ángulos rasantes (`beam_sun_hours` `exact=True`), `ANGULAR` requiere evaluar `acos(cos_theta)` sin expansión 3D para evitar `3 / 4.025` inversiones de empate simétrico, y `RADIATION_ATOL = 1e-4 W/m²` admite tanto FP32 como FP64 en las series horarias. Por tanto, en **Bloque 4** los grandes productos matriciales y evaluaciones de Perez (`P_sky × T_act` y `W × L`) y `VF @ J` son idóneos para ejecutarse en **FP32** sobre la RTX 3050 evitando su penalización hardware **1:64 en FP64**.
+3. **Eliminación de `T_pack` mediante `district._hipatia_flat_view` y prevención de sobresuscripción en B2/B3:** Reutilizar los tensores planos cacheados en `View` y compartir `surf_unoccluded_reflected` por superficie reduce `T_pack` (`pack_in + unpack_out`) a apenas **`5,6–11,6 ms`** (**`0,24–0,64 %`** de `T_C++(1)`), en contraste con `View` donde el contrato `dtype=object` exigido por `validation.py` elevaba `T_pack` al `22–27 %`. Además, fijar explícitamente `OPENBLAS_NUM_THREADS=1` + `openblas_set_num_threads(1)` garantiza que la línea base `T_C++(1)` sea estrictamente secuencial y prepara el control explícito de hilos cuando `OpenMP` y `MPI` se activen en Bloques 2 y 3.
+
+### 3.5 Trazabilidad Multiagente del Hito 1.2 (Exclusivo Gemini de Última Generación)
+
+| Rol / Agente | Identificador | Modelo LLM utilizado | Skills aplicadas | Entregable verificado |
+| :--- | :--- | :--- | :--- | :--- |
+| **0. Orquestador + 1. Analista + 2. Perfilado + 3. Dev C++17 + 4. Verificador + 6. Documentador + 7. Git Gatekeeper** | Sesión unificada PC-Lab (`i5-14400F`) | **`Orchestrator (Carbon)`** *(solo Gemini última generación; sin Claude ni alias heredados)* | `git-sync-gatekeeper`, `python-profiler-oracle`, `hipatia-contract-guard`, `cpp-flat-porting`, `numeric-validator-19`, `step-by-step-documenter` | Auditoría Hito 1.1, `b1_rad_profile_python.json`, `.oracle_snapshots/rad/*.{npz,bin}`, `hipatia_flat_types.h`, `hipatia_rad.h`, `hipatia_rad.cpp`, `test_rad_sanitize.cpp` (ASAN/UBSAN/LSAN 0 errores), `radiation_model.py`, `measure_rad_b1.py` (`b1_rad_cpp_seq.json`), `19/19 OK` (`base`, `medium`, `large`), `B1_portabilidad_cpp.md`, `ai_engineering_log.md` y push `origin/main`. |
 
 ---
 
@@ -186,23 +274,39 @@ Verificación ejecutada por [`benchmarks/measure_view_b1.py`](file:///home/pc-ho
    - **Equivalencia matemática y validación (19/19):** Conserva exactamente los tipos de objeto exigidos por el validador y `modules/hipatia_rad/` (`0 / 3.231.312` discrepancias).
    - **Ganancia de complejidad y tiempo:** Acota la reconstrucción completa de `3,23 M` etiquetas en `base` a `0,0305 s` y de `13,17 M` en `medium` a `0,1303 s`, manteniendo el cumplimiento estricto de `validation.py` y evitando cualquier coste de re-empaquetado `View -> Rad` en Hito 1.2.
 
-### 5.2 Rediseño Previsto: Pre-factorización LU Única en `reflected_irradiance` (`Hipatia Rad`)
-- **Qué hacía la referencia Python:** *(Completar tras analizar `modules/hipatia_rad/reflected_irradiance.py` en Hito 1.2).*
-- **Qué se rediseñó en C++/HPC:** Factorización LU única de $(I - \text{diag}(\rho)\cdot\text{VF})$ en $O(N^3)$ fuera del bucle horario, seguida de $T$ sustituciones hacia adelante/atrás $O(N^2 \cdot T)$ (LAPACKE `dgetrf`/`dgetrs`).
-- **Equivalencia matemática e impacto en tolerancias (19/19):** *(Completar con errores medidos `max_abs_err` / `max_rel_err`).*
-- **Ganancia de complejidad y tiempo:** *(Completar con mediciones `T_Python` vs `T_C++(1)`).*
+### 5.2 Rediseños Estructurales y Algebraicos en `Hipatia Rad` (Hito 1.2)
+
+1. **Factorización LU única `LAPACKE_dgetrf` en `LAPACK_COL_MAJOR` + compactación de columnas activas $K_{\text{rad}}$ (`LAPACKE_dgetrs` + `cblas_dgemm`) en `reflected_irradiance`:**
+   - **Qué hacía la referencia Python:** [`reflected_irradiance.py`](/home/PPD/hipatia-ppd/modules/hipatia_rad/reflected_irradiance.py) ensamblaba la matriz $A = I - \text{diag}(\rho)\cdot\text{VF}$ en `float32` y llamaba a `np.linalg.solve(A, B)` sobre las $T = 8.760$ columnas completas del año (incluidas $\sim 4.631$ horas nocturnas/nulas con lado derecho idénticamente cero). Asimismo, al pasar matrices *row-major* desde C a `LAPACK_ROW_MAJOR`, `liblapacke` reserva buffers temporales y transpone internamente $A$ ($N \times N$) y $B$ ($N \times K$).
+   - **Qué se rediseñó en C++17:** Se construye $A$ directamente en `double` (FP64) con disposición nativa **`LAPACK_COL_MAJOR`** (`A_col[col * N + row]`), se factoriza **una sola vez** con `LAPACKE_dgetrf` ($O(N^3)$) y se filtra dinámicamente el subconjunto de columnas horarias activas $K_{\text{rad}} = 4.129$ ($47{,}1\ \%$ de $T$) donde existe al menos una celda con $\rho_c (E_{\text{beam},c,t} + E_{\text{diff},c,t}) \neq 0$. A continuación se resuelve `LAPACKE_dgetrs` en `LAPACK_COL_MAJOR` sin transposiciones ocultas, se libera inmediatamente `A_col`/`ipiv` antes de construir `vf_f64` para contener el pico de RAM en `large`/`xlarge`, y se calcula $R_{\text{act}} = \text{VF} \cdot J_{\text{act}}$ con un único `cblas_dgemm` (y `0,0f` en columnas inactivas).
+   - **Equivalencia matemática y validación (19/19):** Puesto que $A$ es invertible y $A^{-1}\mathbf{0} = \mathbf{0}$ exactamente, compactar las columnas nulas es algebraicamente idéntico al sistema completo; resolver en FP64 mejora el condicionamiento en escalas altas y cumple `RADIATION_ATOL = 1e-4 W/m²` con `max_abs_err = 4,578e-5` (`iso`) y `5,341e-5 W/m²` (`aniso`) frente al oráculo `float32`.
+   - **Ganancia de complejidad y tiempo:** Reduce a menos de la mitad ($47{,}1\ \%$) los FLOPs de `dgetrs` + `dgemm` ($O(N^2 \cdot K_{\text{rad}})$ frente a $O(N^2 \cdot T)$), elimina copias/transposiciones ocultas en LAPACKE y rebaja el coste total de `reflected` de `0,988 s` $\rightarrow$ `0,659 s` (`base`) y `3,941 s` $\rightarrow$ `2,525 s` (`medium`) incluso subiendo la precisión de FP32 a FP64.
+
+2. **Compactación espacio-temporal ($P_{\text{sky}} \times T_{\text{act}}$) y `cblas_dgemm` por bloques de celdas (`cell_block = 512`) en `diffuse_irradiance_anisotropic_perez`:**
+   - **Qué hacía la referencia Python:** [`diffuse_irradiance.py`](/home/PPD/hipatia-ppd/modules/hipatia_rad/diffuse_irradiance.py) evaluaba la distribución luminosa de Perez (`arccos`, dos `exp`) sobre la matriz completa $(P \times T)$ —incluyendo todos los parches del suelo (`elev <= 0`) y las horas nocturnas o sin DHI— y luego materializaba productos densos sobre los $P$ parches completos.
+   - **Qué se rediseñó en C++17:** Se compactan las horas activas $T_{\text{act}}$ donde `(float(solar_elev) >= float(min_solar_elevation)) && (float(diffuse_horiz) > 0)` y se evalúa la luminancia escalada $L_{\text{scaled}} = l_{vi} \cdot K$ únicamente sobre los $P_{\text{sky}} = P/2$ parches del hemisferio superior (verificando dinámicamente si algún parche inferior tuviera $\tau > 0$ en escenas sintéticas para mantener generalidad total). Después, los pesos $W_{\text{occ}}$ y $W_{\text{unocc}}$ se construyen y multiplican mediante `cblas_dgemm` por bloques de hasta `512` celdas manteniendo alta eficiencia de caché L3 y acotando la memoria temporal en `large`/`xlarge`. Se conserva explícitamente la cuantización 1D `float` de entrada de Python en los vectores solares para mantener fidelidad numérica en las transiciones de *bins* de claridad $\varepsilon$.
+   - **Equivalencia matemática y validación (19/19):** Como los parches de suelo tienen $\tau = 0$ y las horas inactivas devuelven irradiancia nula por contrato, la compactación es matemáticamente exacta (`max_abs_err = 1,373e-4` en `diffuse_irradiance`, `9,155e-5` en `unoccluded_diffuse_irradiance`, `exceed_count = 0` frente a `19/19`).
+   - **Ganancia de complejidad y tiempo:** Reduce en un factor $\sim 4{,}24\times$ el número de evaluaciones trigonométricas/exponenciales y operaciones de GEMM ($P/2 \times 0{,}47 T$), acelerando `diffuse (aniso)` de `2,533 s` $\rightarrow$ `0,523 s` (`4,84×` en `base`) y de `8,696 s` $\rightarrow$ `1,876 s` (`4,64×` en `medium`) en un solo hilo.
+
+3. **Reutilización *zero-copy* de `district._hipatia_flat_view`, compartición por superficie de `unoccluded_reflected_irradiance` y epílogo fusionado (`global` + `metrics` + `energy_balance`):**
+   - **Qué hacía la referencia Python:** Reconstruía matrices de transmisividad y normales celda a celda en cada submodelo, replicaba `unoccluded_reflected_irradiance` en `N` copias, ejecutaba 3 recorridos separados para `global_irradiance`, `annual_cell_shading_metrics` (con bucles Python por celda $\times$ 12 meses) y `energy_balance`, e indexaba cientos de miles de arrays pequeños.
+   - **Qué se rediseñó en C++17 y el puente Python:** `geometry_model.py` expone directamente los buffers planos ya alojados en `district._hipatia_flat_view` (`T_pack_in_s ≈ 0,0008 s`); C++ calcula `surf_unoccluded_reflected` de tamaño $(S \times T)$ en lugar de $(N \times T)$ (compartido por vista *zero-copy* entre celdas hermanas) y fusiona el cómputo de `global_irradiance`, la acumulación en `double` de las 10 métricas mensuales/anuales y la reducción horaria del balance energético en un único barrido secuencial por celda en caché L1/L2.
+   - **Equivalencia matemática y validación (19/19):** Mismas ecuaciones de balance y métricas; `0` discrepancias exactas en `beam_sun_hours`, `6,104e-5 W/m²` máximo en `global_sum` y `< 0,005 MWh` en `energy_balance`.
+   - **Ganancia de complejidad y tiempo:** Reduce el epílogo de `0,251 s` (`base`) / `0,513 s` (`medium`) en Python a **`0,044–0,055 s`** (`base`) y **`0,111–0,112 s`** (`medium`), reduciendo al mismo tiempo `T_pack` al `0,24–0,64 %` del tiempo total de `Rad`.
 
 ---
 
 ## 6. Desglose de Tiempos Secuenciales (`T_pack` vs `T_PROC`) y Ganancia de Lenguaje
 
-Mediciones reproducibles en [`benchmarks/results/b1_view_cpp_seq.json`](file:///home/pc-home/hipatia-ppd/benchmarks/results/b1_view_cpp_seq.json) (1 *warm-up* descartado; 5 repeticiones en `base` y 3 en `medium`, `verbose=False`). Cada columna reporta la mediana estadística independiente de sus repeticiones (`T_pack = T_pack_in + T_unpack_out` medido por ejecución).
+Mediciones reproducibles en [`benchmarks/results/b1_view_cpp_seq.json`](/home/PPD/hipatia-ppd/benchmarks/results/b1_view_cpp_seq.json) (Hito 1.1, **PC-Casa** AMD Ryzen 5 3600) y [`benchmarks/results/b1_rad_cpp_seq.json`](/home/PPD/hipatia-ppd/benchmarks/results/b1_rad_cpp_seq.json) (Hito 1.2, **PC-Lab** Intel Core i5-14400F con `OPENBLAS_NUM_THREADS=1`), todas con 1 *warm-up* descartado, 5 repeticiones en `base` y 3 en `medium`, `verbose=False`. Cada columna reporta la mediana estadística independiente de sus repeticiones (`T_pack = T_pack_in + T_unpack_out`). Para rigor experimental (Tema 4), cada $G_{\text{lang}}$ compara `T_Python` y `T_C++(1)` medidos sobre la **misma máquina**.
 
-| Submodelo | `T_Python` (s) | `T_pack` Python$\leftrightarrow$C++ (s) | `T_PROC` C++17 (s) | `T_C++(1)` Total (s) | Ganancia de Lenguaje $G_{\text{lang}} = T_{\text{Py}} / T_{\text{C++}(1)}$ | Checks (`19/19`) |
+| Submodelo (Entorno de medida) | `T_Python` (s) | `T_pack` Python$\leftrightarrow$C++ (s) | `T_PROC` C++17 (s) | `T_C++(1)` Total (s) | Ganancia de Lenguaje $G_{\text{lang}} = T_{\text{Py}} / T_{\text{C++}(1)}$ | Checks (`19/19`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `View` (`base`, $1.416 \times 2.282$) | `2,0906` | `0,0507` (`0,0187` in + `0,0305` out) | `0,1418` | `0,1895` | **`11,04×`** total / **`14,74×`** cómputo | **19/19 OK** (`iso` & `aniso`) |
-| `View` (`medium`, $2.832 \times 4.652$) | `6,7375` | `0,1565` (`0,0263` in + `0,1303` out) | `0,5327` | `0,6976` | **`9,66×`** total / **`12,65×`** cómputo | **19/19 OK** (`iso` & `aniso`) |
-| `Rad (iso)` | — | — | — | — | — | — |
-| `Rad (aniso)` | — | — | — | — | — | — |
+| `View` (`base`, $1.416 \times 2.282$, PC-Casa) | `2,0906` | `0,0507` (`0,0187` in + `0,0305` out) | `0,1418` | `0,1895` | **`11,04×`** total / **`14,74×`** cómputo | **19/19 OK** (`iso` & `aniso`) |
+| `View` (`medium`, $2.832 \times 4.652$, PC-Casa) | `6,7375` | `0,1565` (`0,0263` in + `0,1303` out) | `0,5327` | `0,6976` | **`9,66×`** total / **`12,65×`** cómputo | **19/19 OK** (`iso` & `aniso`) |
+| `Rad (iso)` (`base`, $1.416 \times 8.760$, PC-Lab) | `1,5837` | `0,0056` (`0,0008` in + `0,0048` out) | `0,8725` | `0,8793` | **`1,80×`** total / **`1,82×`** cómputo | **19/19 OK** |
+| `Rad (aniso)` (`base`, $1.416 \times 8.760$, PC-Lab) | `4,1011` | `0,0059` (`0,0008` in + `0,0050` out) | `1,4013` | `1,4076` | **`2,91×`** total / **`2,93×`** cómputo | **19/19 OK** |
+| `Rad (iso)` (`medium`, $2.832 \times 8.760$, PC-Lab) | `5,4242` | `0,0106` (`0,0014` in + `0,0092` out) | `3,0133` | `3,0260` | **`1,79×`** total / **`1,80×`** cómputo | **19/19 OK** |
+| `Rad (aniso)` (`medium`, $2.832 \times 8.760$, PC-Lab) | `14,1049` | `0,0116` (`0,0014` in + `0,0102` out) | `4,8327` | `4,8463` | **`2,91×`** total / **`2,92×`** cómputo | **19/19 OK** |
 | `Thermal (iso)` | — | — | — | — | — | — |
 | `Thermal (aniso)` | — | — | — | — | — | — |

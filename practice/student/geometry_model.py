@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import ctypes
+import os
 from pathlib import Path
 import subprocess
 import time
+
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
@@ -295,6 +298,11 @@ def run_geometry_model(district, config: GeometryConfiguration) -> GeometryOutpu
     'transmissivity_patches': transmissivity_patches,
     'weights_sky_patches': weights_sky_patches,
     'view_factors': view_factors,
+    'cells': cells,
+    'cell_surface': cell_surface,
+    'cell_normals': cell_normals,
+    'cell_tau': cell_tau,
+    'surf_zenith': surf_zenith,
   }
   t_unpack_1 = time.perf_counter()
 

@@ -1,0 +1,424 @@
+{
+  "phase": "B1_Hito_1_2_Rad_Python_Profile",
+  "cpu_model": "Intel(R) Core(TM) i5-14400F",
+  "sizes": {
+    "base": {
+      "isotropic": {
+        "dimensions": {
+          "n_surfaces": 62,
+          "n_cells": 1416,
+          "n_patches": 2282,
+          "n_timesteps": 8760
+        },
+        "beam_rad_mode": "angular",
+        "sky_model_cfg": "isotropic",
+        "min_solar_elevation": 5.0,
+        "warmup_runs": 1,
+        "summary_verbose_false": {
+          "n_repetitions": 3,
+          "raw_runs_s": [
+            {
+              "calculate_beam_irradiance": 0.28925,
+              "calculate_diffuse_irradiance": 0.037655,
+              "calculate_reflected_irradiance": 1.007584,
+              "calculate_global_irradiance": 0.015887,
+              "calculate_annual_cell_shading_metrics": 0.211789,
+              "calculate_energy_balance": 0.021506,
+              "total_s": 1.583678
+            },
+            {
+              "calculate_beam_irradiance": 0.27582,
+              "calculate_diffuse_irradiance": 0.039104,
+              "calculate_reflected_irradiance": 0.988148,
+              "calculate_global_irradiance": 0.015893,
+              "calculate_annual_cell_shading_metrics": 0.220969,
+              "calculate_energy_balance": 0.037937,
+              "total_s": 1.577878
+            },
+            {
+              "calculate_beam_irradiance": 0.332521,
+              "calculate_diffuse_irradiance": 0.037246,
+              "calculate_reflected_irradiance": 0.985535,
+              "calculate_global_irradiance": 0.015969,
+              "calculate_annual_cell_shading_metrics": 0.214006,
+              "calculate_energy_balance": 0.021314,
+              "total_s": 1.606598
+            }
+          ],
+          "total": {
+            "median_s": 1.583678,
+            "mean_s": 1.589384,
+            "min_s": 1.577878,
+            "max_s": 1.606598
+          },
+          "stages": {
+            "calculate_beam_irradiance": {
+              "median_s": 0.28925,
+              "mean_s": 0.299197,
+              "min_s": 0.27582,
+              "max_s": 0.332521,
+              "pct_of_total_median": 18.26,
+              "pct_of_total_mean": 18.82
+            },
+            "calculate_diffuse_irradiance": {
+              "median_s": 0.037655,
+              "mean_s": 0.038002,
+              "min_s": 0.037246,
+              "max_s": 0.039104,
+              "pct_of_total_median": 2.38,
+              "pct_of_total_mean": 2.39
+            },
+            "calculate_reflected_irradiance": {
+              "median_s": 0.988148,
+              "mean_s": 0.993755,
+              "min_s": 0.985535,
+              "max_s": 1.007584,
+              "pct_of_total_median": 62.4,
+              "pct_of_total_mean": 62.52
+            },
+            "calculate_global_irradiance": {
+              "median_s": 0.015893,
+              "mean_s": 0.015917,
+              "min_s": 0.015887,
+              "max_s": 0.015969,
+              "pct_of_total_median": 1.0,
+              "pct_of_total_mean": 1.0
+            },
+            "calculate_annual_cell_shading_metrics": {
+              "median_s": 0.214006,
+              "mean_s": 0.215588,
+              "min_s": 0.211789,
+              "max_s": 0.220969,
+              "pct_of_total_median": 13.51,
+              "pct_of_total_mean": 13.56
+            },
+            "calculate_energy_balance": {
+              "median_s": 0.021506,
+              "mean_s": 0.026919,
+              "min_s": 0.021314,
+              "max_s": 0.037937,
+              "pct_of_total_median": 1.36,
+              "pct_of_total_mean": 1.69
+            }
+          }
+        },
+        "verbose_true_run": {
+          "timings_s": {
+            "calculate_beam_irradiance": 0.282097,
+            "calculate_diffuse_irradiance": 0.038785,
+            "calculate_reflected_irradiance": 1.052262,
+            "calculate_global_irradiance": 0.016024,
+            "calculate_annual_cell_shading_metrics": 0.212351,
+            "calculate_energy_balance": 0.021549,
+            "total_s": 1.623076
+          },
+          "overhead_vs_median_s": 0.039398,
+          "overhead_vs_median_pct": 2.49,
+          "overhead_vs_mean_s": 0.033692,
+          "overhead_vs_mean_pct": 2.12,
+          "captured_stdout": "\n[ENERGY BALANCE] Mesh gap: +0.000 % of building footprint area (still meshed under buildings,double-counts incoming radiation)\n[ENERGY BALANCE] Annual: input 38,007.69 MWh | absorbed 28,336.42 | to sky 10,027.85 | to sink 172.80 (0.45 %)\n[ENERGY BALANCE] Reflected radiation reaching a transmissive element and not re-emitted (model limitation): 159.97 MWh (0.41 %)\n[ENERGY BALANCE] (District absorbed + escaped sky + escaped sink + lost transmitted) - sky input: +689.35 MWh (+1.814 %) | hourly mean |eta| 3.485 %, worst +30.059 % (elev 5.0 deg) | hours > 10 %: 322\n"
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_surfaces": 62,
+          "n_cells": 1416,
+          "n_patches": 2282,
+          "n_timesteps": 8760
+        },
+        "beam_rad_mode": "angular",
+        "sky_model_cfg": "anisotropic-perez",
+        "min_solar_elevation": 5.0,
+        "warmup_runs": 1,
+        "summary_verbose_false": {
+          "n_repetitions": 3,
+          "raw_runs_s": [
+            {
+              "calculate_beam_irradiance": 0.300921,
+              "calculate_diffuse_irradiance": 2.504948,
+              "calculate_reflected_irradiance": 1.01639,
+              "calculate_global_irradiance": 0.016952,
+              "calculate_annual_cell_shading_metrics": 0.214443,
+              "calculate_energy_balance": 0.021943,
+              "total_s": 4.075606
+            },
+            {
+              "calculate_beam_irradiance": 0.307323,
+              "calculate_diffuse_irradiance": 2.535782,
+              "calculate_reflected_irradiance": 1.050403,
+              "calculate_global_irradiance": 0.014109,
+              "calculate_annual_cell_shading_metrics": 0.21452,
+              "calculate_energy_balance": 0.019113,
+              "total_s": 4.141258
+            },
+            {
+              "calculate_beam_irradiance": 0.301761,
+              "calculate_diffuse_irradiance": 2.533386,
+              "calculate_reflected_irradiance": 1.011956,
+              "calculate_global_irradiance": 0.018473,
+              "calculate_annual_cell_shading_metrics": 0.213838,
+              "calculate_energy_balance": 0.021717,
+              "total_s": 4.101138
+            }
+          ],
+          "total": {
+            "median_s": 4.101138,
+            "mean_s": 4.106001,
+            "min_s": 4.075606,
+            "max_s": 4.141258
+          },
+          "stages": {
+            "calculate_beam_irradiance": {
+              "median_s": 0.301761,
+              "mean_s": 0.303335,
+              "min_s": 0.300921,
+              "max_s": 0.307323,
+              "pct_of_total_median": 7.36,
+              "pct_of_total_mean": 7.39
+            },
+            "calculate_diffuse_irradiance": {
+              "median_s": 2.533386,
+              "mean_s": 2.524705,
+              "min_s": 2.504948,
+              "max_s": 2.535782,
+              "pct_of_total_median": 61.77,
+              "pct_of_total_mean": 61.49
+            },
+            "calculate_reflected_irradiance": {
+              "median_s": 1.01639,
+              "mean_s": 1.026249,
+              "min_s": 1.011956,
+              "max_s": 1.050403,
+              "pct_of_total_median": 24.78,
+              "pct_of_total_mean": 24.99
+            },
+            "calculate_global_irradiance": {
+              "median_s": 0.016952,
+              "mean_s": 0.016511,
+              "min_s": 0.014109,
+              "max_s": 0.018473,
+              "pct_of_total_median": 0.41,
+              "pct_of_total_mean": 0.4
+            },
+            "calculate_annual_cell_shading_metrics": {
+              "median_s": 0.214443,
+              "mean_s": 0.214267,
+              "min_s": 0.213838,
+              "max_s": 0.21452,
+              "pct_of_total_median": 5.23,
+              "pct_of_total_mean": 5.22
+            },
+            "calculate_energy_balance": {
+              "median_s": 0.021717,
+              "mean_s": 0.020925,
+              "min_s": 0.019113,
+              "max_s": 0.021943,
+              "pct_of_total_median": 0.53,
+              "pct_of_total_mean": 0.51
+            }
+          }
+        },
+        "verbose_true_run": {
+          "timings_s": {
+            "calculate_beam_irradiance": 0.337368,
+            "calculate_diffuse_irradiance": 2.583298,
+            "calculate_reflected_irradiance": 1.006834,
+            "calculate_global_irradiance": 0.016635,
+            "calculate_annual_cell_shading_metrics": 0.226402,
+            "calculate_energy_balance": 0.023356,
+            "total_s": 4.193901
+          },
+          "overhead_vs_median_s": 0.092763,
+          "overhead_vs_median_pct": 2.26,
+          "overhead_vs_mean_s": 0.0879,
+          "overhead_vs_mean_pct": 2.14,
+          "captured_stdout": "\n[ENERGY BALANCE] Mesh gap: +0.000 % of building footprint area (still meshed under buildings,double-counts incoming radiation)\n[ENERGY BALANCE] Annual: input 38,007.69 MWh | absorbed 28,409.39 | to sky 10,042.51 | to sink 180.24 (0.46 %)\n[ENERGY BALANCE] Reflected radiation reaching a transmissive element and not re-emitted (model limitation): 161.66 MWh (0.42 %)\n[ENERGY BALANCE] (District absorbed + escaped sky + escaped sink + lost transmitted) - sky input: +786.12 MWh (+2.068 %) | hourly mean |eta| 4.024 %, worst +32.417 % (elev 5.0 deg) | hours > 10 %: 400\n"
+        }
+      }
+    },
+    "medium": {
+      "isotropic": {
+        "dimensions": {
+          "n_surfaces": 62,
+          "n_cells": 2832,
+          "n_patches": 4652,
+          "n_timesteps": 8760
+        },
+        "beam_rad_mode": "angular",
+        "sky_model_cfg": "isotropic",
+        "min_solar_elevation": 5.0,
+        "warmup_runs": 1,
+        "summary_verbose_false": {
+          "n_repetitions": 2,
+          "raw_runs_s": [
+            {
+              "calculate_beam_irradiance": 0.913404,
+              "calculate_diffuse_irradiance": 0.109537,
+              "calculate_reflected_irradiance": 3.954465,
+              "calculate_global_irradiance": 0.0329,
+              "calculate_annual_cell_shading_metrics": 0.431255,
+              "calculate_energy_balance": 0.04411,
+              "total_s": 5.48568
+            },
+            {
+              "calculate_beam_irradiance": 0.789416,
+              "calculate_diffuse_irradiance": 0.127691,
+              "calculate_reflected_irradiance": 3.927904,
+              "calculate_global_irradiance": 0.035983,
+              "calculate_annual_cell_shading_metrics": 0.435681,
+              "calculate_energy_balance": 0.04597,
+              "total_s": 5.362652
+            }
+          ],
+          "total": {
+            "median_s": 5.424166,
+            "mean_s": 5.424166,
+            "min_s": 5.362652,
+            "max_s": 5.48568
+          },
+          "stages": {
+            "calculate_beam_irradiance": {
+              "median_s": 0.85141,
+              "mean_s": 0.85141,
+              "min_s": 0.789416,
+              "max_s": 0.913404,
+              "pct_of_total_median": 15.7,
+              "pct_of_total_mean": 15.7
+            },
+            "calculate_diffuse_irradiance": {
+              "median_s": 0.118614,
+              "mean_s": 0.118614,
+              "min_s": 0.109537,
+              "max_s": 0.127691,
+              "pct_of_total_median": 2.19,
+              "pct_of_total_mean": 2.19
+            },
+            "calculate_reflected_irradiance": {
+              "median_s": 3.941185,
+              "mean_s": 3.941185,
+              "min_s": 3.927904,
+              "max_s": 3.954465,
+              "pct_of_total_median": 72.66,
+              "pct_of_total_mean": 72.66
+            },
+            "calculate_global_irradiance": {
+              "median_s": 0.034442,
+              "mean_s": 0.034442,
+              "min_s": 0.0329,
+              "max_s": 0.035983,
+              "pct_of_total_median": 0.63,
+              "pct_of_total_mean": 0.63
+            },
+            "calculate_annual_cell_shading_metrics": {
+              "median_s": 0.433468,
+              "mean_s": 0.433468,
+              "min_s": 0.431255,
+              "max_s": 0.435681,
+              "pct_of_total_median": 7.99,
+              "pct_of_total_mean": 7.99
+            },
+            "calculate_energy_balance": {
+              "median_s": 0.04504,
+              "mean_s": 0.04504,
+              "min_s": 0.04411,
+              "max_s": 0.04597,
+              "pct_of_total_median": 0.83,
+              "pct_of_total_mean": 0.83
+            }
+          }
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_surfaces": 62,
+          "n_cells": 2832,
+          "n_patches": 4652,
+          "n_timesteps": 8760
+        },
+        "beam_rad_mode": "angular",
+        "sky_model_cfg": "anisotropic-perez",
+        "min_solar_elevation": 5.0,
+        "warmup_runs": 1,
+        "summary_verbose_false": {
+          "n_repetitions": 2,
+          "raw_runs_s": [
+            {
+              "calculate_beam_irradiance": 0.836774,
+              "calculate_diffuse_irradiance": 8.77335,
+              "calculate_reflected_irradiance": 3.977971,
+              "calculate_global_irradiance": 0.029208,
+              "calculate_annual_cell_shading_metrics": 0.440975,
+              "calculate_energy_balance": 0.049029,
+              "total_s": 14.107313
+            },
+            {
+              "calculate_beam_irradiance": 0.888714,
+              "calculate_diffuse_irradiance": 8.618615,
+              "calculate_reflected_irradiance": 4.03056,
+              "calculate_global_irradiance": 0.033308,
+              "calculate_annual_cell_shading_metrics": 0.453911,
+              "calculate_energy_balance": 0.077313,
+              "total_s": 14.102428
+            }
+          ],
+          "total": {
+            "median_s": 14.10487,
+            "mean_s": 14.10487,
+            "min_s": 14.102428,
+            "max_s": 14.107313
+          },
+          "stages": {
+            "calculate_beam_irradiance": {
+              "median_s": 0.862744,
+              "mean_s": 0.862744,
+              "min_s": 0.836774,
+              "max_s": 0.888714,
+              "pct_of_total_median": 6.12,
+              "pct_of_total_mean": 6.12
+            },
+            "calculate_diffuse_irradiance": {
+              "median_s": 8.695982,
+              "mean_s": 8.695982,
+              "min_s": 8.618615,
+              "max_s": 8.77335,
+              "pct_of_total_median": 61.65,
+              "pct_of_total_mean": 61.65
+            },
+            "calculate_reflected_irradiance": {
+              "median_s": 4.004265,
+              "mean_s": 4.004265,
+              "min_s": 3.977971,
+              "max_s": 4.03056,
+              "pct_of_total_median": 28.39,
+              "pct_of_total_mean": 28.39
+            },
+            "calculate_global_irradiance": {
+              "median_s": 0.031258,
+              "mean_s": 0.031258,
+              "min_s": 0.029208,
+              "max_s": 0.033308,
+              "pct_of_total_median": 0.22,
+              "pct_of_total_mean": 0.22
+            },
+            "calculate_annual_cell_shading_metrics": {
+              "median_s": 0.447443,
+              "mean_s": 0.447443,
+              "min_s": 0.440975,
+              "max_s": 0.453911,
+              "pct_of_total_median": 3.17,
+              "pct_of_total_mean": 3.17
+            },
+            "calculate_energy_balance": {
+              "median_s": 0.063171,
+              "mean_s": 0.063171,
+              "min_s": 0.049029,
+              "max_s": 0.077313,
+              "pct_of_total_median": 0.45,
+              "pct_of_total_mean": 0.45
+            }
+          }
+        }
+      }
+    }
+  }
+}

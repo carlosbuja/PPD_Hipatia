@@ -1,0 +1,1278 @@
+{
+  "phase": "B1_Hito_1_2_Rad_Cpp17_Sequential",
+  "cpu_model": "Intel(R) Core(TM) i5-14400F",
+  "stage3_micro_verification": {
+    "isotropic": {
+      "snapshot_path": "/home/PPD/hipatia-ppd/.oracle_snapshots/rad/base_rad_isotropic_snapshot.npz",
+      "dimensions": {
+        "n_cells": 1416,
+        "n_timesteps": 8760,
+        "n_months": 12
+      },
+      "numeric_checks": {
+        "beam_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0,
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0,
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "diffuse_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 3.0517578125e-05,
+          "max_abs_idx": [
+            292,
+            1188
+          ],
+          "max_rel_err": 2.2421049598836975e-07,
+          "max_rel_idx": [
+            373,
+            368
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "reflected_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 4.57763671875e-05,
+          "max_abs_idx": [
+            245,
+            4260
+          ],
+          "max_rel_err": 6.639116860881385e-07,
+          "max_rel_idx": [
+            1243,
+            249
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "global_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 0.0001220703125,
+          "max_abs_idx": [
+            15,
+            5888
+          ],
+          "max_rel_err": 3.3854162699381977e-07,
+          "max_rel_idx": [
+            956,
+            3611
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "unoccluded_beam_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0,
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0,
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "unoccluded_diffuse_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 1.52587890625e-05,
+          "max_abs_idx": [
+            15,
+            1069
+          ],
+          "max_rel_err": 1.1877658219909616e-07,
+          "max_rel_idx": [
+            15,
+            1957
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "unoccluded_reflected_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 3.0517578125e-05,
+          "max_abs_idx": [
+            503,
+            2195
+          ],
+          "max_rel_err": 1.1911003837963657e-07,
+          "max_rel_idx": [
+            9,
+            2532
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "monthly_irradiance_metrics": {
+          "shape": [
+            1416,
+            4,
+            12
+          ],
+          "dtype": "float32",
+          "atol": 0.1,
+          "rtol": 2e-06,
+          "max_abs_err": 0.03125,
+          "max_abs_idx": [
+            812,
+            3,
+            5
+          ],
+          "max_rel_err": 2.342776832467326e-07,
+          "max_rel_idx": [
+            1178,
+            2,
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "monthly_ratio_metrics": {
+          "shape": [
+            1416,
+            5,
+            12
+          ],
+          "dtype": "float32",
+          "atol": 1e-05,
+          "rtol": 2e-06,
+          "max_abs_err": 3.5762786865234375e-07,
+          "max_abs_idx": [
+            104,
+            4,
+            1
+          ],
+          "max_rel_err": 3.4672669199158425e-07,
+          "max_rel_idx": [
+            110,
+            1,
+            4
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "monthly_beam_sun_hours": {
+          "shape": [
+            1416,
+            12
+          ],
+          "dtype": "float32",
+          "atol": 0.0,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0,
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0,
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "annual_irradiance_metrics": {
+          "shape": [
+            1416,
+            4
+          ],
+          "dtype": "float64",
+          "atol": 0.1,
+          "rtol": 2e-06,
+          "max_abs_err": 0.22001957893371582,
+          "max_abs_idx": [
+            1075,
+            3
+          ],
+          "max_rel_err": 1.982959171725142e-07,
+          "max_rel_idx": [
+            1048,
+            2
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "annual_ratio_metrics": {
+          "shape": [
+            1416,
+            5
+          ],
+          "dtype": "float64",
+          "atol": 1e-05,
+          "rtol": 2e-06,
+          "max_abs_err": 1.8167904169974491e-07,
+          "max_abs_idx": [
+            1377,
+            1
+          ],
+          "max_rel_err": 2.2408880840469835e-07,
+          "max_rel_idx": [
+            1109,
+            1
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "annual_beam_sun_hours": {
+          "shape": [
+            1416
+          ],
+          "dtype": "float64",
+          "atol": 0.0,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "energy_balance_mwh": {
+          "shape": [
+            6
+          ],
+          "dtype": "float64",
+          "atol": 0.05,
+          "rtol": 1e-06,
+          "max_abs_err": 0.003980656158887541,
+          "max_abs_idx": [
+            5
+          ],
+          "max_rel_err": 5.774480083754356e-06,
+          "max_rel_idx": [
+            5
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        }
+      },
+      "total_nan_count": 0,
+      "total_inf_count": 0,
+      "passed": true
+    },
+    "anisotropic": {
+      "snapshot_path": "/home/PPD/hipatia-ppd/.oracle_snapshots/rad/base_rad_anisotropic_snapshot.npz",
+      "dimensions": {
+        "n_cells": 1416,
+        "n_timesteps": 8760,
+        "n_months": 12
+      },
+      "numeric_checks": {
+        "beam_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0,
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0,
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "diffuse_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 0.0001373291015625,
+          "max_abs_idx": [
+            627,
+            5169
+          ],
+          "max_rel_err": 4.012277569362249e-06,
+          "max_rel_idx": [
+            576,
+            5441
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "reflected_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 5.340576171875e-05,
+          "max_abs_idx": [
+            1111,
+            7280
+          ],
+          "max_rel_err": 9.32259898211203e-07,
+          "max_rel_idx": [
+            1387,
+            3086
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "global_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 0.00018310546875,
+          "max_abs_idx": [
+            263,
+            6280
+          ],
+          "max_rel_err": 1.2293148223852418e-06,
+          "max_rel_idx": [
+            1045,
+            3086
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "unoccluded_beam_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0,
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0,
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "unoccluded_diffuse_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 9.1552734375e-05,
+          "max_abs_idx": [
+            15,
+            4326
+          ],
+          "max_rel_err": 1.292016524186608e-06,
+          "max_rel_idx": [
+            21,
+            3086
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "unoccluded_reflected_irradiance": {
+          "shape": [
+            1416,
+            8760
+          ],
+          "dtype": "float32",
+          "atol": 0.0001,
+          "rtol": 1e-06,
+          "max_abs_err": 3.0517578125e-05,
+          "max_abs_idx": [
+            503,
+            2171
+          ],
+          "max_rel_err": 1.188379125740375e-07,
+          "max_rel_idx": [
+            9,
+            709
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "monthly_irradiance_metrics": {
+          "shape": [
+            1416,
+            4,
+            12
+          ],
+          "dtype": "float32",
+          "atol": 0.1,
+          "rtol": 2e-06,
+          "max_abs_err": 0.015625,
+          "max_abs_idx": [
+            11,
+            3,
+            0
+          ],
+          "max_rel_err": 2.3819976241955695e-07,
+          "max_rel_idx": [
+            786,
+            2,
+            5
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "monthly_ratio_metrics": {
+          "shape": [
+            1416,
+            5,
+            12
+          ],
+          "dtype": "float32",
+          "atol": 1e-05,
+          "rtol": 2e-06,
+          "max_abs_err": 4.76837158203125e-07,
+          "max_abs_idx": [
+            258,
+            4,
+            8
+          ],
+          "max_rel_err": 3.1814313004906405e-07,
+          "max_rel_idx": [
+            96,
+            4,
+            9
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "monthly_beam_sun_hours": {
+          "shape": [
+            1416,
+            12
+          ],
+          "dtype": "float32",
+          "atol": 0.0,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0,
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0,
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "annual_irradiance_metrics": {
+          "shape": [
+            1416,
+            4
+          ],
+          "dtype": "float64",
+          "atol": 0.1,
+          "rtol": 2e-06,
+          "max_abs_err": 0.22615808248519897,
+          "max_abs_idx": [
+            716,
+            3
+          ],
+          "max_rel_err": 1.693451010705599e-07,
+          "max_rel_idx": [
+            306,
+            2
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "annual_ratio_metrics": {
+          "shape": [
+            1416,
+            5
+          ],
+          "dtype": "float64",
+          "atol": 1e-05,
+          "rtol": 2e-06,
+          "max_abs_err": 1.9591570032950756e-07,
+          "max_abs_idx": [
+            382,
+            4
+          ],
+          "max_rel_err": 1.8141408534097905e-07,
+          "max_rel_idx": [
+            359,
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "annual_beam_sun_hours": {
+          "shape": [
+            1416
+          ],
+          "dtype": "float64",
+          "atol": 0.0,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "energy_balance_mwh": {
+          "shape": [
+            6
+          ],
+          "dtype": "float64",
+          "atol": 0.05,
+          "rtol": 1e-06,
+          "max_abs_err": 0.0048496653905658604,
+          "max_abs_idx": [
+            5
+          ],
+          "max_rel_err": 6.16913885013277e-06,
+          "max_rel_idx": [
+            5
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        }
+      },
+      "total_nan_count": 0,
+      "total_inf_count": 0,
+      "passed": true
+    }
+  },
+  "sizes": {
+    "base": {
+      "isotropic": {
+        "dimensions": {
+          "n_surfaces": 62,
+          "n_cells": 1416,
+          "n_patches": 2282,
+          "n_timesteps": 8760
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 5,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.000827,
+            "T_proc_cpp_s": 0.882514,
+            "T_unpack_out_s": 0.005238,
+            "T_total_s": 0.889478,
+            "T_beam_cpp_s": 0.145059,
+            "T_diffuse_cpp_s": 0.014925,
+            "T_reflected_lu_cpp_s": 0.037832,
+            "T_reflected_solve_cpp_s": 0.640558,
+            "T_epilogue_cpp_s": 0.044133,
+            "T_pack_s": 0.006065,
+            "wall_total_s": 0.889556
+          },
+          {
+            "T_pack_in_s": 0.000837,
+            "T_proc_cpp_s": 0.872368,
+            "T_unpack_out_s": 0.004794,
+            "T_total_s": 0.878747,
+            "T_beam_cpp_s": 0.159145,
+            "T_diffuse_cpp_s": 0.014689,
+            "T_reflected_lu_cpp_s": 0.036397,
+            "T_reflected_solve_cpp_s": 0.623151,
+            "T_epilogue_cpp_s": 0.038979,
+            "T_pack_s": 0.005631,
+            "wall_total_s": 0.87882
+          },
+          {
+            "T_pack_in_s": 0.000917,
+            "T_proc_cpp_s": 0.881507,
+            "T_unpack_out_s": 0.004598,
+            "T_total_s": 0.887846,
+            "T_beam_cpp_s": 0.144427,
+            "T_diffuse_cpp_s": 0.030352,
+            "T_reflected_lu_cpp_s": 0.036297,
+            "T_reflected_solve_cpp_s": 0.613865,
+            "T_epilogue_cpp_s": 0.05656,
+            "T_pack_s": 0.005515,
+            "wall_total_s": 0.887913
+          },
+          {
+            "T_pack_in_s": 0.000751,
+            "T_proc_cpp_s": 0.843848,
+            "T_unpack_out_s": 0.004668,
+            "T_total_s": 0.850038,
+            "T_beam_cpp_s": 0.14416,
+            "T_diffuse_cpp_s": 0.014804,
+            "T_reflected_lu_cpp_s": 0.036161,
+            "T_reflected_solve_cpp_s": 0.609448,
+            "T_epilogue_cpp_s": 0.039269,
+            "T_pack_s": 0.00542,
+            "wall_total_s": 0.850106
+          },
+          {
+            "T_pack_in_s": 0.00067,
+            "T_proc_cpp_s": 0.872504,
+            "T_unpack_out_s": 0.005406,
+            "T_total_s": 0.879299,
+            "T_beam_cpp_s": 0.144126,
+            "T_diffuse_cpp_s": 0.014794,
+            "T_reflected_lu_cpp_s": 0.036385,
+            "T_reflected_solve_cpp_s": 0.622335,
+            "T_epilogue_cpp_s": 0.054859,
+            "T_pack_s": 0.006076,
+            "wall_total_s": 0.87942
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.000827,
+            "mean_s": 0.0008,
+            "min_s": 0.00067,
+            "max_s": 0.000917
+          },
+          "T_proc_cpp_s": {
+            "median_s": 0.872504,
+            "mean_s": 0.870548,
+            "min_s": 0.843848,
+            "max_s": 0.882514
+          },
+          "T_unpack_out_s": {
+            "median_s": 0.004794,
+            "mean_s": 0.004941,
+            "min_s": 0.004598,
+            "max_s": 0.005406
+          },
+          "T_pack_s": {
+            "median_s": 0.005631,
+            "mean_s": 0.005741,
+            "min_s": 0.00542,
+            "max_s": 0.006076
+          },
+          "T_total_s": {
+            "median_s": 0.879299,
+            "mean_s": 0.877081,
+            "min_s": 0.850038,
+            "max_s": 0.889478
+          },
+          "wall_total_s": {
+            "median_s": 0.87942,
+            "mean_s": 0.877163,
+            "min_s": 0.850106,
+            "max_s": 0.889556
+          },
+          "T_beam_cpp_s": {
+            "median_s": 0.144427,
+            "mean_s": 0.147384,
+            "min_s": 0.144126,
+            "max_s": 0.159145
+          },
+          "T_diffuse_cpp_s": {
+            "median_s": 0.014804,
+            "mean_s": 0.017913,
+            "min_s": 0.014689,
+            "max_s": 0.030352
+          },
+          "T_reflected_lu_cpp_s": {
+            "median_s": 0.036385,
+            "mean_s": 0.036614,
+            "min_s": 0.036161,
+            "max_s": 0.037832
+          },
+          "T_reflected_solve_cpp_s": {
+            "median_s": 0.622335,
+            "mean_s": 0.621871,
+            "min_s": 0.609448,
+            "max_s": 0.640558
+          },
+          "T_epilogue_cpp_s": {
+            "median_s": 0.044133,
+            "mean_s": 0.04676,
+            "min_s": 0.038979,
+            "max_s": 0.05656
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 1.583678,
+          "T_pack_median_s": 0.005631,
+          "T_proc_cpp_median_s": 0.872504,
+          "T_cpp_total_median_s": 0.879299,
+          "G_lang_total": 1.8011,
+          "G_lang_proc": 1.8151,
+          "pack_pct_of_cpp_total": 0.64,
+          "proc_pct_of_cpp_total": 99.23
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_surfaces": 62,
+          "n_cells": 1416,
+          "n_patches": 2282,
+          "n_timesteps": 8760
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 5,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.00073,
+            "T_proc_cpp_s": 1.472698,
+            "T_unpack_out_s": 0.005178,
+            "T_total_s": 1.479275,
+            "T_beam_cpp_s": 0.161982,
+            "T_diffuse_cpp_s": 0.577456,
+            "T_reflected_lu_cpp_s": 0.047248,
+            "T_reflected_solve_cpp_s": 0.629376,
+            "T_epilogue_cpp_s": 0.05663,
+            "T_pack_s": 0.005908,
+            "wall_total_s": 1.479354
+          },
+          {
+            "T_pack_in_s": 0.000853,
+            "T_proc_cpp_s": 1.385935,
+            "T_unpack_out_s": 0.004997,
+            "T_total_s": 1.392475,
+            "T_beam_cpp_s": 0.156995,
+            "T_diffuse_cpp_s": 0.523125,
+            "T_reflected_lu_cpp_s": 0.040037,
+            "T_reflected_solve_cpp_s": 0.610552,
+            "T_epilogue_cpp_s": 0.055219,
+            "T_pack_s": 0.00585,
+            "wall_total_s": 1.392553
+          },
+          {
+            "T_pack_in_s": 0.000806,
+            "T_proc_cpp_s": 1.369538,
+            "T_unpack_out_s": 0.004673,
+            "T_total_s": 1.376076,
+            "T_beam_cpp_s": 0.143792,
+            "T_diffuse_cpp_s": 0.512721,
+            "T_reflected_lu_cpp_s": 0.039665,
+            "T_reflected_solve_cpp_s": 0.61875,
+            "T_epilogue_cpp_s": 0.054603,
+            "T_pack_s": 0.00548,
+            "wall_total_s": 1.376137
+          },
+          {
+            "T_pack_in_s": 0.000866,
+            "T_proc_cpp_s": 1.401273,
+            "T_unpack_out_s": 0.005401,
+            "T_total_s": 1.408409,
+            "T_beam_cpp_s": 0.151667,
+            "T_diffuse_cpp_s": 0.523036,
+            "T_reflected_lu_cpp_s": 0.042748,
+            "T_reflected_solve_cpp_s": 0.642073,
+            "T_epilogue_cpp_s": 0.041742,
+            "T_pack_s": 0.006267,
+            "wall_total_s": 1.408484
+          },
+          {
+            "T_pack_in_s": 0.00079,
+            "T_proc_cpp_s": 1.401353,
+            "T_unpack_out_s": 0.004781,
+            "T_total_s": 1.407612,
+            "T_beam_cpp_s": 0.152522,
+            "T_diffuse_cpp_s": 0.541013,
+            "T_reflected_lu_cpp_s": 0.040495,
+            "T_reflected_solve_cpp_s": 0.614606,
+            "T_epilogue_cpp_s": 0.052709,
+            "T_pack_s": 0.005571,
+            "wall_total_s": 1.407675
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.000806,
+            "mean_s": 0.000809,
+            "min_s": 0.00073,
+            "max_s": 0.000866
+          },
+          "T_proc_cpp_s": {
+            "median_s": 1.401273,
+            "mean_s": 1.40616,
+            "min_s": 1.369538,
+            "max_s": 1.472698
+          },
+          "T_unpack_out_s": {
+            "median_s": 0.004997,
+            "mean_s": 0.005006,
+            "min_s": 0.004673,
+            "max_s": 0.005401
+          },
+          "T_pack_s": {
+            "median_s": 0.00585,
+            "mean_s": 0.005815,
+            "min_s": 0.00548,
+            "max_s": 0.006267
+          },
+          "T_total_s": {
+            "median_s": 1.407612,
+            "mean_s": 1.412769,
+            "min_s": 1.376076,
+            "max_s": 1.479275
+          },
+          "wall_total_s": {
+            "median_s": 1.407675,
+            "mean_s": 1.41284,
+            "min_s": 1.376137,
+            "max_s": 1.479354
+          },
+          "T_beam_cpp_s": {
+            "median_s": 0.152522,
+            "mean_s": 0.153392,
+            "min_s": 0.143792,
+            "max_s": 0.161982
+          },
+          "T_diffuse_cpp_s": {
+            "median_s": 0.523125,
+            "mean_s": 0.53547,
+            "min_s": 0.512721,
+            "max_s": 0.577456
+          },
+          "T_reflected_lu_cpp_s": {
+            "median_s": 0.040495,
+            "mean_s": 0.042039,
+            "min_s": 0.039665,
+            "max_s": 0.047248
+          },
+          "T_reflected_solve_cpp_s": {
+            "median_s": 0.61875,
+            "mean_s": 0.623071,
+            "min_s": 0.610552,
+            "max_s": 0.642073
+          },
+          "T_epilogue_cpp_s": {
+            "median_s": 0.054603,
+            "mean_s": 0.052181,
+            "min_s": 0.041742,
+            "max_s": 0.05663
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 4.101138,
+          "T_pack_median_s": 0.00585,
+          "T_proc_cpp_median_s": 1.401273,
+          "T_cpp_total_median_s": 1.407612,
+          "G_lang_total": 2.9135,
+          "G_lang_proc": 2.9267,
+          "pack_pct_of_cpp_total": 0.42,
+          "proc_pct_of_cpp_total": 99.55
+        }
+      }
+    },
+    "medium": {
+      "isotropic": {
+        "dimensions": {
+          "n_surfaces": 62,
+          "n_cells": 2832,
+          "n_patches": 4652,
+          "n_timesteps": 8760
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.00104,
+            "T_proc_cpp_s": 3.035781,
+            "T_unpack_out_s": 0.008638,
+            "T_total_s": 3.047071,
+            "T_beam_cpp_s": 0.330659,
+            "T_diffuse_cpp_s": 0.069646,
+            "T_reflected_lu_cpp_s": 0.287334,
+            "T_reflected_solve_cpp_s": 2.237394,
+            "T_epilogue_cpp_s": 0.110739,
+            "T_pack_s": 0.009678,
+            "wall_total_s": 3.047172
+          },
+          {
+            "T_pack_in_s": 0.001377,
+            "T_proc_cpp_s": 3.01329,
+            "T_unpack_out_s": 0.009505,
+            "T_total_s": 3.02597,
+            "T_beam_cpp_s": 0.290797,
+            "T_diffuse_cpp_s": 0.037803,
+            "T_reflected_lu_cpp_s": 0.286291,
+            "T_reflected_solve_cpp_s": 2.287851,
+            "T_epilogue_cpp_s": 0.11054,
+            "T_pack_s": 0.010882,
+            "wall_total_s": 3.026116
+          },
+          {
+            "T_pack_in_s": 0.001458,
+            "T_proc_cpp_s": 2.952489,
+            "T_unpack_out_s": 0.009158,
+            "T_total_s": 2.964709,
+            "T_beam_cpp_s": 0.290383,
+            "T_diffuse_cpp_s": 0.037847,
+            "T_reflected_lu_cpp_s": 0.29177,
+            "T_reflected_solve_cpp_s": 2.223317,
+            "T_epilogue_cpp_s": 0.109163,
+            "T_pack_s": 0.010616,
+            "wall_total_s": 2.964809
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.001377,
+            "mean_s": 0.001292,
+            "min_s": 0.00104,
+            "max_s": 0.001458
+          },
+          "T_proc_cpp_s": {
+            "median_s": 3.01329,
+            "mean_s": 3.00052,
+            "min_s": 2.952489,
+            "max_s": 3.035781
+          },
+          "T_unpack_out_s": {
+            "median_s": 0.009158,
+            "mean_s": 0.0091,
+            "min_s": 0.008638,
+            "max_s": 0.009505
+          },
+          "T_pack_s": {
+            "median_s": 0.010616,
+            "mean_s": 0.010392,
+            "min_s": 0.009678,
+            "max_s": 0.010882
+          },
+          "T_total_s": {
+            "median_s": 3.02597,
+            "mean_s": 3.012583,
+            "min_s": 2.964709,
+            "max_s": 3.047071
+          },
+          "wall_total_s": {
+            "median_s": 3.026116,
+            "mean_s": 3.012699,
+            "min_s": 2.964809,
+            "max_s": 3.047172
+          },
+          "T_beam_cpp_s": {
+            "median_s": 0.290797,
+            "mean_s": 0.303946,
+            "min_s": 0.290383,
+            "max_s": 0.330659
+          },
+          "T_diffuse_cpp_s": {
+            "median_s": 0.037847,
+            "mean_s": 0.048432,
+            "min_s": 0.037803,
+            "max_s": 0.069646
+          },
+          "T_reflected_lu_cpp_s": {
+            "median_s": 0.287334,
+            "mean_s": 0.288465,
+            "min_s": 0.286291,
+            "max_s": 0.29177
+          },
+          "T_reflected_solve_cpp_s": {
+            "median_s": 2.237394,
+            "mean_s": 2.249521,
+            "min_s": 2.223317,
+            "max_s": 2.287851
+          },
+          "T_epilogue_cpp_s": {
+            "median_s": 0.11054,
+            "mean_s": 0.110147,
+            "min_s": 0.109163,
+            "max_s": 0.110739
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 5.424166,
+          "T_pack_median_s": 0.010616,
+          "T_proc_cpp_median_s": 3.01329,
+          "T_cpp_total_median_s": 3.02597,
+          "G_lang_total": 1.7925,
+          "G_lang_proc": 1.8001,
+          "pack_pct_of_cpp_total": 0.35,
+          "proc_pct_of_cpp_total": 99.58
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_surfaces": 62,
+          "n_cells": 2832,
+          "n_patches": 4652,
+          "n_timesteps": 8760
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.001389,
+            "T_proc_cpp_s": 4.985483,
+            "T_unpack_out_s": 0.010189,
+            "T_total_s": 4.998872,
+            "T_beam_cpp_s": 0.318753,
+            "T_diffuse_cpp_s": 1.93551,
+            "T_reflected_lu_cpp_s": 0.292585,
+            "T_reflected_solve_cpp_s": 2.323718,
+            "T_epilogue_cpp_s": 0.114907,
+            "T_pack_s": 0.011578,
+            "wall_total_s": 4.998981
+          },
+          {
+            "T_pack_in_s": 0.001402,
+            "T_proc_cpp_s": 4.802904,
+            "T_unpack_out_s": 0.009331,
+            "T_total_s": 4.815349,
+            "T_beam_cpp_s": 0.300648,
+            "T_diffuse_cpp_s": 1.871844,
+            "T_reflected_lu_cpp_s": 0.284404,
+            "T_reflected_solve_cpp_s": 2.234292,
+            "T_epilogue_cpp_s": 0.111706,
+            "T_pack_s": 0.010732,
+            "wall_total_s": 4.815492
+          },
+          {
+            "T_pack_in_s": 0.001622,
+            "T_proc_cpp_s": 4.832725,
+            "T_unpack_out_s": 0.010305,
+            "T_total_s": 4.846288,
+            "T_beam_cpp_s": 0.288028,
+            "T_diffuse_cpp_s": 1.875515,
+            "T_reflected_lu_cpp_s": 0.285897,
+            "T_reflected_solve_cpp_s": 2.273056,
+            "T_epilogue_cpp_s": 0.110217,
+            "T_pack_s": 0.011927,
+            "wall_total_s": 4.8464
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.001402,
+            "mean_s": 0.001471,
+            "min_s": 0.001389,
+            "max_s": 0.001622
+          },
+          "T_proc_cpp_s": {
+            "median_s": 4.832725,
+            "mean_s": 4.873704,
+            "min_s": 4.802904,
+            "max_s": 4.985483
+          },
+          "T_unpack_out_s": {
+            "median_s": 0.010189,
+            "mean_s": 0.009942,
+            "min_s": 0.009331,
+            "max_s": 0.010305
+          },
+          "T_pack_s": {
+            "median_s": 0.011578,
+            "mean_s": 0.011413,
+            "min_s": 0.010732,
+            "max_s": 0.011927
+          },
+          "T_total_s": {
+            "median_s": 4.846288,
+            "mean_s": 4.886836,
+            "min_s": 4.815349,
+            "max_s": 4.998872
+          },
+          "wall_total_s": {
+            "median_s": 4.8464,
+            "mean_s": 4.886957,
+            "min_s": 4.815492,
+            "max_s": 4.998981
+          },
+          "T_beam_cpp_s": {
+            "median_s": 0.300648,
+            "mean_s": 0.302476,
+            "min_s": 0.288028,
+            "max_s": 0.318753
+          },
+          "T_diffuse_cpp_s": {
+            "median_s": 1.875515,
+            "mean_s": 1.89429,
+            "min_s": 1.871844,
+            "max_s": 1.93551
+          },
+          "T_reflected_lu_cpp_s": {
+            "median_s": 0.285897,
+            "mean_s": 0.287629,
+            "min_s": 0.284404,
+            "max_s": 0.292585
+          },
+          "T_reflected_solve_cpp_s": {
+            "median_s": 2.273056,
+            "mean_s": 2.277022,
+            "min_s": 2.234292,
+            "max_s": 2.323718
+          },
+          "T_epilogue_cpp_s": {
+            "median_s": 0.111706,
+            "mean_s": 0.112277,
+            "min_s": 0.110217,
+            "max_s": 0.114907
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 14.10487,
+          "T_pack_median_s": 0.011578,
+          "T_proc_cpp_median_s": 4.832725,
+          "T_cpp_total_median_s": 4.846288,
+          "G_lang_total": 2.9104,
+          "G_lang_proc": 2.9186,
+          "pack_pct_of_cpp_total": 0.24,
+          "proc_pct_of_cpp_total": 99.72
+        }
+      }
+    }
+  }
+}
