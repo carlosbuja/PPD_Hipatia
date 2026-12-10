@@ -38,6 +38,7 @@ endif()
 add_library(hipatia_cpp SHARED
   src/view/hipatia_view.cpp
   src/rad/hipatia_rad.cpp
+  src/thermal/hipatia_thermal.cpp
 )
 
 target_include_directories(hipatia_cpp PUBLIC
@@ -64,6 +65,11 @@ add_executable(test_rad_sanitize
 )
 target_link_libraries(test_rad_sanitize PRIVATE hipatia_cpp)
 
+add_executable(test_thermal_sanitize
+  tests/test_thermal_sanitize.cpp
+)
+target_link_libraries(test_thermal_sanitize PRIVATE hipatia_cpp)
+
 if(HIPATIA_SANITIZE)
   set(HIPATIA_SAN_FLAGS
     -O1
@@ -80,11 +86,14 @@ if(HIPATIA_SANITIZE)
   target_link_options(test_view_sanitize PRIVATE -fsanitize=address,undefined)
   target_compile_options(test_rad_sanitize PRIVATE ${HIPATIA_SAN_FLAGS})
   target_link_options(test_rad_sanitize PRIVATE -fsanitize=address,undefined)
+  target_compile_options(test_thermal_sanitize PRIVATE ${HIPATIA_SAN_FLAGS})
+  target_link_options(test_thermal_sanitize PRIVATE -fsanitize=address,undefined)
 else()
   set(HIPATIA_REL_FLAGS -O3 -Wall -Wextra -Werror)
   target_compile_options(hipatia_cpp PRIVATE ${HIPATIA_REL_FLAGS})
   target_compile_options(test_view_sanitize PRIVATE ${HIPATIA_REL_FLAGS})
   target_compile_options(test_rad_sanitize PRIVATE ${HIPATIA_REL_FLAGS})
+  target_compile_options(test_thermal_sanitize PRIVATE ${HIPATIA_REL_FLAGS})
   find_package(OpenMP QUIET)
   if(OpenMP_CXX_FOUND)
     target_link_libraries(hipatia_cpp PRIVATE OpenMP::OpenMP_CXX)

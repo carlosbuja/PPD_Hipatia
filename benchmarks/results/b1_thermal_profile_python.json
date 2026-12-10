@@ -1,0 +1,333 @@
+{
+  "phase": "B1_Hito_1_3_Thermal_Python_Profile",
+  "cpu_model": "AMD Ryzen 5 3600 6-Core Processor",
+  "openblas_num_threads": "1",
+  "sizes": {
+    "base": {
+      "isotropic": {
+        "dimensions": {
+          "n_cells": 61,
+          "n_steps": 8761,
+          "n_coeff_rows": 101,
+          "n_coeff": 100,
+          "n_roots": 19,
+          "ff_nnz": 294
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 5,
+        "raw_runs_s": [
+          2.362674,
+          2.380261,
+          2.344579,
+          2.372165,
+          2.340362
+        ],
+        "total": {
+          "median_s": 2.362674,
+          "mean_s": 2.360008,
+          "min_s": 2.340362,
+          "max_s": 2.380261
+        },
+        "iterations": {
+          "total_fixed_point_iterations": 29190,
+          "mean_per_step": 3.3318,
+          "min_per_step": 1,
+          "max_per_step": 5,
+          "all_converged_indoor": true,
+          "all_converged_outdoor": true
+        },
+        "stage_breakdown": {
+          "precompute_lu_s": 0.000574,
+          "convolution_s": 0.240894,
+          "longwave_rad_heat_flux_s": 0.726936,
+          "surface_temperatures_s": 0.677459,
+          "loop_and_convergence_overhead_s": 0.78166,
+          "instrumented_total_s": 2.427524,
+          "total_fixed_point_iterations": 29190,
+          "mean_iterations_per_step": 3.3318,
+          "min_iterations_per_step": 1,
+          "max_iterations_per_step": 5,
+          "precompute_lu_pct": 0.02,
+          "convolution_pct": 9.92,
+          "longwave_rad_heat_flux_pct": 29.95,
+          "surface_temperatures_pct": 27.91,
+          "loop_and_convergence_overhead_pct": 32.2
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_cells": 61,
+          "n_steps": 8761,
+          "n_coeff_rows": 101,
+          "n_coeff": 100,
+          "n_roots": 19,
+          "ff_nnz": 294
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 5,
+        "raw_runs_s": [
+          2.377879,
+          2.363072,
+          2.374392,
+          2.357887,
+          2.358251
+        ],
+        "total": {
+          "median_s": 2.363072,
+          "mean_s": 2.366296,
+          "min_s": 2.357887,
+          "max_s": 2.377879
+        },
+        "iterations": {
+          "total_fixed_point_iterations": 29189,
+          "mean_per_step": 3.3317,
+          "min_per_step": 1,
+          "max_per_step": 5,
+          "all_converged_indoor": true,
+          "all_converged_outdoor": true
+        },
+        "stage_breakdown": {
+          "precompute_lu_s": 0.000557,
+          "convolution_s": 0.238737,
+          "longwave_rad_heat_flux_s": 0.722123,
+          "surface_temperatures_s": 0.675331,
+          "loop_and_convergence_overhead_s": 0.76506,
+          "instrumented_total_s": 2.401809,
+          "total_fixed_point_iterations": 29189,
+          "mean_iterations_per_step": 3.3317,
+          "min_iterations_per_step": 1,
+          "max_iterations_per_step": 5,
+          "precompute_lu_pct": 0.02,
+          "convolution_pct": 9.94,
+          "longwave_rad_heat_flux_pct": 30.07,
+          "surface_temperatures_pct": 28.12,
+          "loop_and_convergence_overhead_pct": 31.85
+        }
+      }
+    },
+    "medium": {
+      "isotropic": {
+        "dimensions": {
+          "n_cells": 305,
+          "n_steps": 8761,
+          "n_coeff_rows": 101,
+          "n_coeff": 100,
+          "n_roots": 19,
+          "ff_nnz": 1470
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          3.299726,
+          3.311639,
+          3.290251
+        ],
+        "total": {
+          "median_s": 3.299726,
+          "mean_s": 3.300539,
+          "min_s": 3.290251,
+          "max_s": 3.311639
+        },
+        "iterations": {
+          "total_fixed_point_iterations": 29190,
+          "mean_per_step": 3.3318,
+          "min_per_step": 1,
+          "max_per_step": 5,
+          "all_converged_indoor": true,
+          "all_converged_outdoor": true
+        },
+        "stage_breakdown": {
+          "precompute_lu_s": 0.001178,
+          "convolution_s": 0.318159,
+          "longwave_rad_heat_flux_s": 1.301433,
+          "surface_temperatures_s": 0.794157,
+          "loop_and_convergence_overhead_s": 0.923949,
+          "instrumented_total_s": 3.338877,
+          "total_fixed_point_iterations": 29190,
+          "mean_iterations_per_step": 3.3318,
+          "min_iterations_per_step": 1,
+          "max_iterations_per_step": 5,
+          "precompute_lu_pct": 0.04,
+          "convolution_pct": 9.53,
+          "longwave_rad_heat_flux_pct": 38.98,
+          "surface_temperatures_pct": 23.79,
+          "loop_and_convergence_overhead_pct": 27.67
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_cells": 305,
+          "n_steps": 8761,
+          "n_coeff_rows": 101,
+          "n_coeff": 100,
+          "n_roots": 19,
+          "ff_nnz": 1470
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          3.337195,
+          3.336648,
+          3.288185
+        ],
+        "total": {
+          "median_s": 3.336648,
+          "mean_s": 3.320676,
+          "min_s": 3.288185,
+          "max_s": 3.337195
+        },
+        "iterations": {
+          "total_fixed_point_iterations": 29189,
+          "mean_per_step": 3.3317,
+          "min_per_step": 1,
+          "max_per_step": 5,
+          "all_converged_indoor": true,
+          "all_converged_outdoor": true
+        },
+        "stage_breakdown": {
+          "precompute_lu_s": 0.001203,
+          "convolution_s": 0.329974,
+          "longwave_rad_heat_flux_s": 1.30142,
+          "surface_temperatures_s": 0.79817,
+          "loop_and_convergence_overhead_s": 0.920588,
+          "instrumented_total_s": 3.351356,
+          "total_fixed_point_iterations": 29189,
+          "mean_iterations_per_step": 3.3317,
+          "min_iterations_per_step": 1,
+          "max_iterations_per_step": 5,
+          "precompute_lu_pct": 0.04,
+          "convolution_pct": 9.85,
+          "longwave_rad_heat_flux_pct": 38.83,
+          "surface_temperatures_pct": 23.82,
+          "loop_and_convergence_overhead_pct": 27.47
+        }
+      }
+    },
+    "large": {
+      "isotropic": {
+        "dimensions": {
+          "n_cells": 1220,
+          "n_steps": 8761,
+          "n_coeff_rows": 101,
+          "n_coeff": 100,
+          "n_roots": 19,
+          "ff_nnz": 5880
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          6.51996,
+          6.561376,
+          6.429231
+        ],
+        "total": {
+          "median_s": 6.51996,
+          "mean_s": 6.503522,
+          "min_s": 6.429231,
+          "max_s": 6.561376
+        },
+        "iterations": {
+          "total_fixed_point_iterations": 29190,
+          "mean_per_step": 3.3318,
+          "min_per_step": 1,
+          "max_per_step": 5,
+          "all_converged_indoor": true,
+          "all_converged_outdoor": true
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_cells": 1220,
+          "n_steps": 8761,
+          "n_coeff_rows": 101,
+          "n_coeff": 100,
+          "n_roots": 19,
+          "ff_nnz": 5880
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          6.364523,
+          6.547007,
+          6.62368
+        ],
+        "total": {
+          "median_s": 6.547007,
+          "mean_s": 6.511737,
+          "min_s": 6.364523,
+          "max_s": 6.62368
+        },
+        "iterations": {
+          "total_fixed_point_iterations": 29189,
+          "mean_per_step": 3.3317,
+          "min_per_step": 1,
+          "max_per_step": 5,
+          "all_converged_indoor": true,
+          "all_converged_outdoor": true
+        }
+      }
+    },
+    "xlarge": {
+      "isotropic": {
+        "dimensions": {
+          "n_cells": 3050,
+          "n_steps": 8761,
+          "n_coeff_rows": 101,
+          "n_coeff": 100,
+          "n_roots": 19,
+          "ff_nnz": 14700
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 2,
+        "raw_runs_s": [
+          13.266668,
+          12.412058
+        ],
+        "total": {
+          "median_s": 12.839363,
+          "mean_s": 12.839363,
+          "min_s": 12.412058,
+          "max_s": 13.266668
+        },
+        "iterations": {
+          "total_fixed_point_iterations": 29190,
+          "mean_per_step": 3.3318,
+          "min_per_step": 1,
+          "max_per_step": 5,
+          "all_converged_indoor": true,
+          "all_converged_outdoor": true
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_cells": 3050,
+          "n_steps": 8761,
+          "n_coeff_rows": 101,
+          "n_coeff": 100,
+          "n_roots": 19,
+          "ff_nnz": 14700
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 2,
+        "raw_runs_s": [
+          13.682611,
+          13.489484
+        ],
+        "total": {
+          "median_s": 13.586047,
+          "mean_s": 13.586047,
+          "min_s": 13.489484,
+          "max_s": 13.682611
+        },
+        "iterations": {
+          "total_fixed_point_iterations": 29189,
+          "mean_per_step": 3.3317,
+          "min_per_step": 1,
+          "max_per_step": 5,
+          "all_converged_indoor": true,
+          "all_converged_outdoor": true
+        }
+      }
+    }
+  }
+}
