@@ -94,6 +94,7 @@ Capturas -> practice/infrastructure/input_loader.py
 Se ha desplegado la arquitectura de **7 agentes especializados + Orquestador (0)** con sus 8 *system prompts* en `.agents/prompts/` y sus **8 skills** en `.agents/skills/` (enlazadas en `.gemini/skills -> ../.agents/skills`):
 - `hipatia-contract-guard`, `python-profiler-oracle`, `cpp-flat-porting`, `numeric-validator-19`, `hpc-parallelizer`, `benchmark-methodology`, `step-by-step-documenter`, `git-sync-gatekeeper`.
 - **Política activa de modelos LLM (`AGENTS.md` / `CLAUDE.md`):** Prioridad exclusiva sobre la familia Google Gemini de última generación en T3 Code (`Orchestrator (Carbon / Neon / Argon)` y `Gemini 4 Carbon / Hydrogen / Neon`), excluyendo modelos de Claude por limitación de cuota de tokens y prohibiendo los alias heredados `pro`, `flash` y `flash_lite`.
+- **Panel independiente de autoevaluación (`check_control.sh`):** Script único en la raíz del proyecto (`./check_control.sh`, `--quick`, `--full`) que audita en 6 controles automáticos el contrato del profesor (historial Git desde el commit inicial), ausencia de literales/referencias prohibidas, compilación estricta `Release`/`Sanitize`, ausencia de fugas de memoria (`ASAN/UBSAN/LSAN`), validación oficial `19/19 [OK]` sin `NaN`/`Inf` e higiene del repositorio (`< 50 MB`).
 
 ---
 
