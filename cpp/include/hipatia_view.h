@@ -18,6 +18,9 @@ typedef struct HipatiaViewInput {
   double dist_tol;
   double vf_limit;
   int verbose;
+  int num_threads;     /* 0 = omp_get_max_threads(), 1 = sequential, >= 2 = explicit thread count */
+  int omp_schedule;    /* HipatiaOmpSchedule (0 = default tuned dynamic, 1 = static, 2 = dynamic, 3 = guided) */
+  int omp_chunk_size;  /* <= 0 = default chunk, > 0 = explicit chunk size */
 
   const double* surf_centroids;    /* n_surfaces * 3 */
   const double* surf_normals;      /* n_surfaces * 3 */
@@ -46,6 +49,10 @@ typedef struct HipatiaViewOutput {
   double* weights_sky_patches;     /* (n_patches / 2) * n_cells */
   float* view_factors;             /* n_cells * (n_cells + 2) */
   double proc_time_seconds;
+  double patches_prepare_time_seconds;
+  double obstacles_time_seconds;
+  double ray_tracing_time_seconds;
+  double view_factors_weights_time_seconds;
 } HipatiaViewOutput;
 
 size_t hipatia_view_patch_count(size_t n_bands, size_t band_growth);

@@ -155,6 +155,9 @@ bool run_synthetic_micro_test() {
   in.dist_tol = 0.2;
   in.vf_limit = 0.0;
   in.verbose = 0;
+  in.num_threads = 1;
+  in.omp_schedule = HIPATIA_OMP_SCHED_DEFAULT;
+  in.omp_chunk_size = 0;
   in.surf_centroids = surf_centroids.data();
   in.surf_normals = surf_normals.data();
   in.surf_azimuth = surf_azimuth.data();
@@ -182,8 +185,40 @@ bool run_synthetic_micro_test() {
 
   const int rc = hipatia_view_run(&in, &out);
   if (rc != 0) {
-    std::fprintf(stderr, "ERROR: synthetic hipatia_view_run failed with code %d\n", rc);
+    std::fprintf(stderr, "ERROR: synthetic hipatia_view_run (1T) failed with code %d\n", rc);
     return false;
+  }
+
+  // Verify 4-thread OpenMP parity across static, dynamic, and guided schedules
+  const std::vector<double> ref1_pd = patch_data;
+  const std::vector<double> ref1_aa = a_all;
+  const std::vector<double> ref1_cz = cosine_zenith_patches;
+  const std::vector<uint8_t> ref1_sw = is_shared_wall;
+  const std::vector<int32_t> ref1_lbl = viewed_labels;
+  const std::vector<float> ref1_tau = transmissivity_patches;
+  const std::vector<double> ref1_ws = weights_sky_patches;
+  const std::vector<float> ref1_vf = view_factors;
+
+  const int scheds[3] = {
+    HIPATIA_OMP_SCHED_STATIC, HIPATIA_OMP_SCHED_DYNAMIC, HIPATIA_OMP_SCHED_GUIDED
+  };
+  for (int sc : scheds) {
+    in.num_threads = 4;
+    in.omp_schedule = sc;
+    in.omp_chunk_size = 1;
+    std::fill(viewed_labels.begin(), viewed_labels.end(), -99);
+    std::fill(view_factors.begin(), view_factors.end(), -1.0f);
+    if (hipatia_view_run(&in, &out) != 0) {
+      std::fprintf(stderr, "ERROR: synthetic hipatia_view_run (4T sched=%d) failed\n", sc);
+      return false;
+    }
+    if (patch_data != ref1_pd || a_all != ref1_aa || cosine_zenith_patches != ref1_cz ||
+        is_shared_wall != ref1_sw || viewed_labels != ref1_lbl ||
+        transmissivity_patches != ref1_tau || weights_sky_patches != ref1_ws ||
+        view_factors != ref1_vf) {
+      std::fprintf(stderr, "ERROR: synthetic 4T sched=%d diverged from 1T baseline\n", sc);
+      return false;
+    }
   }
 
   if (!check_all_finite(patch_data, "synth.patch_data") ||
@@ -333,6 +368,9 @@ bool run_snapshot_test(const std::string& bin_path) {
   in.dist_tol = hdr.dist_tol;
   in.vf_limit = hdr.vf_limit;
   in.verbose = 0;
+  in.num_threads = 1;
+  in.omp_schedule = HIPATIA_OMP_SCHED_DEFAULT;
+  in.omp_chunk_size = 0;
   in.surf_centroids = surf_centroids.data();
   in.surf_normals = surf_normals.data();
   in.surf_azimuth = surf_azimuth.data();
@@ -451,6 +489,39 @@ bool run_snapshot_test(const std::string& bin_path) {
   std::printf("  view_factors:           %.3e (tol 1e-4, idx=%zu)\n", err_vf, idx_vf);
 
   if (ok) {
+    const std::vector<double> seq_pd = patch_data;
+    const std::vector<double> seq_aa = a_all;
+    const std::vector<double> seq_cz = cos_zenith;
+    const std::vector<uint8_t> seq_sw = is_shared_wall;
+    const std::vector<int32_t> seq_lbl = viewed_labels;
+    const std::vector<float> seq_tau = transmissivity;
+    const std::vector<double> seq_ws = weights_sky;
+    const std::vector<float> seq_vf = view_factors;
+
+    const int scheds[3] = {
+      HIPATIA_OMP_SCHED_STATIC, HIPATIA_OMP_SCHED_DYNAMIC, HIPATIA_OMP_SCHED_GUIDED
+    };
+    const int chunks[3] = {0, 4, 2};
+    for (int i = 0; i < 3; ++i) {
+      in.num_threads = 4;
+      in.omp_schedule = scheds[i];
+      in.omp_chunk_size = chunks[i];
+      std::fill(viewed_labels.begin(), viewed_labels.end(), -99);
+      std::fill(view_factors.begin(), view_factors.end(), -1.0f);
+      const int rc4 = hipatia_view_run(&in, &out);
+      if (rc4 != 0) {
+        std::fprintf(stderr, "ERROR: 4T snapshot hipatia_view_run(sched=%d) returned %d\n", scheds[i], rc4);
+        return false;
+      }
+      if (patch_data != seq_pd || a_all != seq_aa || cos_zenith != seq_cz ||
+          is_shared_wall != seq_sw || viewed_labels != seq_lbl ||
+          transmissivity != seq_tau || weights_sky != seq_ws || view_factors != seq_vf) {
+        std::fprintf(stderr, "ERROR: 4T snapshot sched=%d diverged from 1T output\n", scheds[i]);
+        return false;
+      }
+      std::printf("  4T OpenMP parity PASSED (sched=%d, chunk=%d, T_PROC=%.6fs)\n",
+                  scheds[i], chunks[i], out.proc_time_seconds);
+    }
     std::printf("Snapshot verification PASSED!\n");
   }
   return ok;

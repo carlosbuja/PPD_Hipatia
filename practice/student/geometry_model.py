@@ -36,6 +36,9 @@ class _HipatiaViewInput(ctypes.Structure):
     ('dist_tol', ctypes.c_double),
     ('vf_limit', ctypes.c_double),
     ('verbose', ctypes.c_int),
+    ('num_threads', ctypes.c_int),
+    ('omp_schedule', ctypes.c_int),
+    ('omp_chunk_size', ctypes.c_int),
     ('surf_centroids', ctypes.POINTER(ctypes.c_double)),
     ('surf_normals', ctypes.POINTER(ctypes.c_double)),
     ('surf_azimuth', ctypes.POINTER(ctypes.c_double)),
@@ -64,6 +67,10 @@ class _HipatiaViewOutput(ctypes.Structure):
     ('weights_sky_patches', ctypes.POINTER(ctypes.c_double)),
     ('view_factors', ctypes.POINTER(ctypes.c_float)),
     ('proc_time_seconds', ctypes.c_double),
+    ('patches_prepare_time_seconds', ctypes.c_double),
+    ('obstacles_time_seconds', ctypes.c_double),
+    ('ray_tracing_time_seconds', ctypes.c_double),
+    ('view_factors_weights_time_seconds', ctypes.c_double),
   ]
 
 
@@ -78,7 +85,10 @@ def _lib_needs_rebuild() -> bool:
   if include_dir.exists() and any(p.stat().st_mtime > lib_mtime for p in include_dir.rglob('*.h')):
     return True
   src_dir = _CPP_DIR / 'src'
-  if src_dir.exists() and any(p.stat().st_mtime > lib_mtime for p in src_dir.rglob('*.cpp')):
+  if src_dir.exists() and (
+      any(p.stat().st_mtime > lib_mtime for p in src_dir.rglob('*.cpp'))
+      or any(p.stat().st_mtime > lib_mtime for p in src_dir.rglob('*.h'))
+  ):
     return True
   return False
 
@@ -121,8 +131,15 @@ def _preload_lib() -> None:
 _preload_lib()
 
 
-def run_geometry_model(district, config: GeometryConfiguration) -> GeometryOutput:
-  """Compute the geometry state consumed by the radiation model via native C++17."""
+def _run_geometry_native(
+    district,
+    config: GeometryConfiguration,
+    *,
+    num_threads: int = 0,
+    omp_schedule: int = 0,
+    omp_chunk_size: int = 0,
+) -> GeometryOutput:
+  """Compute the geometry state consumed by the radiation model via native C++17 + OpenMP."""
   if config.resolution not in RESOLUTIONS:
     raise ValueError(
       f"Unknown resolution '{config.resolution}': expected one of {tuple(RESOLUTIONS)}."
@@ -223,6 +240,9 @@ def run_geometry_model(district, config: GeometryConfiguration) -> GeometryOutpu
     dist_tol=float(config.dist_tol),
     vf_limit=float(config.vf_limit),
     verbose=1 if config.verbose else 0,
+    num_threads=int(num_threads),
+    omp_schedule=int(omp_schedule),
+    omp_chunk_size=int(omp_chunk_size),
     surf_centroids=surf_centroids.ctypes.data_as(ctypes.POINTER(ctypes.c_double)),
     surf_normals=surf_normals.ctypes.data_as(ctypes.POINTER(ctypes.c_double)),
     surf_azimuth=surf_azimuth.ctypes.data_as(ctypes.POINTER(ctypes.c_double)),
@@ -312,12 +332,21 @@ def run_geometry_model(district, config: GeometryConfiguration) -> GeometryOutpu
     'T_proc_cpp_s': t_proc_cpp,
     'T_unpack_out_s': t_unpack_1 - t_unpack_0,
     'T_total_s': time.perf_counter() - t_total_0,
+    'T_patches_prepare_cpp_s': float(c_out.patches_prepare_time_seconds),
+    'T_obstacles_cpp_s': float(c_out.obstacles_time_seconds),
+    'T_ray_tracing_cpp_s': float(c_out.ray_tracing_time_seconds),
+    'T_view_factors_weights_cpp_s': float(c_out.view_factors_weights_time_seconds),
   })
 
   if config.save_outputs:
     view_outputs.save_view_outputs(district, config.output_path)
 
   return GeometryOutput(district=district)
+
+
+def run_geometry_model(district, config: GeometryConfiguration) -> GeometryOutput:
+  """Compute the geometry state consumed by the radiation model via native C++17 + OpenMP."""
+  return _run_geometry_native(district, config, num_threads=0, omp_schedule=0, omp_chunk_size=0)
 
 
 __all__ = ['run_geometry_model']

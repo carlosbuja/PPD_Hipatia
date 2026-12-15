@@ -39,6 +39,13 @@ typedef enum HipatiaRadMetricIndex {
   HIPATIA_RAD_METRIC_COUNT            = 10
 } HipatiaRadMetricIndex;
 
+typedef enum HipatiaOmpSchedule {
+  HIPATIA_OMP_SCHED_DEFAULT = 0,
+  HIPATIA_OMP_SCHED_STATIC  = 1,
+  HIPATIA_OMP_SCHED_DYNAMIC = 2,
+  HIPATIA_OMP_SCHED_GUIDED  = 3
+} HipatiaOmpSchedule;
+
 #ifdef __cplusplus
 }
 #endif

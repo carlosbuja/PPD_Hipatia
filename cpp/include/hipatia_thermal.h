@@ -14,8 +14,9 @@ typedef struct HipatiaThermalInput {
   size_t n_coeff;
   size_t n_roots;
   size_t max_iterations;
-  int num_threads;            /* <= 1 forces single-threaded execution; >= 2 reserved for OpenMP */
+  int num_threads;            /* 0 = omp_get_max_threads(), 1 (or < 0) = sequential, >= 2 = explicit thread count */
   int collect_stage_timings;  /* 0 = low-overhead T_PROC only, != 0 = instrument internal stages */
+  size_t spatial_threshold;   /* 0 = calibrated default spatial crossover threshold; >= 1 = explicit n_cells threshold */
 
   double hc_indoor;
   double hc_outdoor;

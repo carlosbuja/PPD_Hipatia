@@ -31,6 +31,7 @@ class _HipatiaThermalInput(ctypes.Structure):
     ('max_iterations', ctypes.c_size_t),
     ('num_threads', ctypes.c_int),
     ('collect_stage_timings', ctypes.c_int),
+    ('spatial_threshold', ctypes.c_size_t),
     ('hc_indoor', ctypes.c_double),
     ('hc_outdoor', ctypes.c_double),
     ('sigma', ctypes.c_double),
@@ -106,8 +107,9 @@ def _as_f64_c(arr) -> np.ndarray:
 def _run_thermal_native(
     data: ThermalInput,
     *,
-    num_threads: int = 1,
+    num_threads: int = 0,
     collect_stage_timings: bool = False,
+    spatial_threshold: int = 0,
 ) -> ThermalOutput:
   lib = _get_thermal_lib()
   arrays = data.arrays
@@ -170,6 +172,7 @@ def _run_thermal_native(
     max_iterations=_DEFAULT_MAX_ITERATIONS,
     num_threads=int(num_threads),
     collect_stage_timings=1 if collect_stage_timings else 0,
+    spatial_threshold=max(0, int(spatial_threshold)),
     hc_indoor=hc_indoor,
     hc_outdoor=hc_outdoor,
     sigma=float(cte.SIGMA),
@@ -245,7 +248,12 @@ def _run_thermal_native(
 
 def run_thermal_model(data: ThermalInput) -> ThermalOutput:
   """Run the thermal implementation while preserving the practice contract."""
-  return _run_thermal_native(data, num_threads=1, collect_stage_timings=False)
+  return _run_thermal_native(
+    data,
+    num_threads=0,
+    collect_stage_timings=False,
+    spatial_threshold=0,
+  )
 
 
 __all__ = ['LAST_THERMAL_TIMINGS', 'run_thermal_model']

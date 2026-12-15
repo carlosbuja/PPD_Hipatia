@@ -190,28 +190,31 @@ bool run_synthetic_micro_test() {
   const int sky_models[2] = {
     HIPATIA_SKY_ISOTROPIC, HIPATIA_SKY_ANISOTROPIC_PEREZ
   };
+  const int thread_counts[2] = {1, 4};
 
-  for (int bm : beam_modes) {
-    for (int sm : sky_models) {
-      std::vector<float> beam_out(N * T);
-      std::vector<float> diff_out(N * T);
-      std::vector<float> refl_out(N * T);
-      std::vector<float> glob_out(N * T);
-      std::vector<float> ubeam_out(N * T);
-      std::vector<float> udiff_out(N * T);
-      std::vector<float> surf_urefl_out(S * T);
-      std::vector<double> annual_out(N * HIPATIA_RAD_METRIC_COUNT);
+  for (int nt : thread_counts) {
+    for (int bm : beam_modes) {
+      for (int sm : sky_models) {
+        std::vector<float> beam_out(N * T);
+        std::vector<float> diff_out(N * T);
+        std::vector<float> refl_out(N * T);
+        std::vector<float> glob_out(N * T);
+        std::vector<float> ubeam_out(N * T);
+        std::vector<float> udiff_out(N * T);
+        std::vector<float> surf_urefl_out(S * T);
+        std::vector<double> annual_out(N * HIPATIA_RAD_METRIC_COUNT);
 
-      HipatiaRadInput in{};
-      in.n_surfaces = S;
-      in.n_cells = N;
-      in.n_patches = P;
-      in.n_timesteps = T;
-      in.n_months = 0;
-      in.hours_per_day = 0;
-      in.beam_mode = bm;
-      in.sky_model = sm;
-      in.terrain_first_cell_idx = 2;
+        HipatiaRadInput in{};
+        in.n_surfaces = S;
+        in.n_cells = N;
+        in.n_patches = P;
+        in.n_timesteps = T;
+        in.n_months = 0;
+        in.hours_per_day = 0;
+        in.beam_mode = bm;
+        in.sky_model = sm;
+        in.num_threads = nt;
+        in.terrain_first_cell_idx = 2;
       in.terrain_reflectivity = 0.20;
       in.min_solar_elevation = 5.0;
       in.aperture_area = 20.0;
@@ -303,10 +306,11 @@ bool run_synthetic_micro_test() {
           }
         }
       }
+      }
     }
   }
 
-  std::printf("Synthetic Rad micro-test PASSED (all 3 beam modes x 2 sky models)\n");
+  std::printf("Synthetic Rad micro-test PASSED (all 3 beam modes x 2 sky models x 1T/4T)\n");
   return true;
 }
 
@@ -481,129 +485,138 @@ bool run_snapshot_test(const std::string& bin_path) {
   out.monthly_metrics = (M > 0) ? got_monthly.data() : nullptr;
   out.annual_metrics = got_annual.data();
 
-  const int rc = hipatia_rad_run(&in, &out);
-  if (rc != 0) {
-    std::fprintf(stderr, "ERROR: hipatia_rad_run returned %d\n", rc);
-    return false;
-  }
+  const int thread_counts[2] = {1, 4};
+  for (int nt : thread_counts) {
+    std::printf("--- Validating Rad snapshot with num_threads=%d ---\n", nt);
+    in.num_threads = nt;
+    std::fill(got_beam.begin(), got_beam.end(), -1.0f);
+    std::fill(got_diff.begin(), got_diff.end(), -1.0f);
+    std::fill(got_refl.begin(), got_refl.end(), -1.0f);
+    std::fill(got_glob.begin(), got_glob.end(), -1.0f);
 
-  bool ok = true;
-  double max_abs = 0.0;
-  double max_rel = 0.0;
-  const double rad_atol = 1e-4;
-  const double rad_rtol = 1e-6;
+    const int rc = hipatia_rad_run(&in, &out);
+    if (rc != 0) {
+      std::fprintf(stderr, "ERROR: hipatia_rad_run(nt=%d) returned %d\n", nt, rc);
+      return false;
+    }
 
-  auto check_series = [&](const std::vector<float>& g, const std::vector<float>& r, const char* nm) {
-    double a = 0.0, rel = 0.0;
-    const bool pass = compare_f32_tol(g, r, rad_atol, rad_rtol, nm, a, rel);
-    std::printf("  %-28s: max_abs=%.3e, max_rel=%.3e (%s)\n", nm, a, rel, pass ? "OK" : "FAIL");
-    ok = ok && pass;
-  };
+    bool ok = true;
+    double max_abs = 0.0;
+    double max_rel = 0.0;
+    const double rad_atol = 1e-4;
+    const double rad_rtol = 1e-6;
 
-  check_series(got_beam, ref_beam, "beam_irradiance");
-  check_series(got_diff, ref_diff, "diffuse_irradiance");
-  check_series(got_refl, ref_refl, "reflected_irradiance");
-  check_series(got_glob, ref_glob, "global_irradiance");
-  check_series(got_ubeam, ref_ubeam, "unoccluded_beam");
-  check_series(got_udiff, ref_udiff, "unoccluded_diffuse");
-  check_series(got_surf_urefl, ref_surf_urefl, "surf_unoccluded_reflected");
+    auto check_series = [&](const std::vector<float>& g, const std::vector<float>& r, const char* nm) {
+      double a = 0.0, rel = 0.0;
+      const bool pass = compare_f32_tol(g, r, rad_atol, rad_rtol, nm, a, rel);
+      std::printf("  %-28s: max_abs=%.3e, max_rel=%.3e (%s)\n", nm, a, rel, pass ? "OK" : "FAIL");
+      ok = ok && pass;
+    };
 
-  // Metrics verification
-  size_t sun_hours_mismatches = 0;
-  double max_irrad_m_err = 0.0;
-  double max_ratio_m_err = 0.0;
-  for (size_t c = 0; c < N; ++c) {
-    for (size_t k = 0; k < n_metrics; ++k) {
-      const double ga = got_annual[c * n_metrics + k];
-      const double ra = ref_annual[c * n_metrics + k];
-      if (!std::isfinite(ga)) {
-        ok = false;
-      }
-      if (k == HIPATIA_METRIC_BEAM_SUN_HOURS) {
-        if (ga != ra) {
-          ++sun_hours_mismatches;
-        }
-      } else {
-        const double diff = std::abs(ga - ra);
-        const double atol = (k <= HIPATIA_METRIC_GLOBAL_IRRADIANCE) ? 0.1 : 1e-5;
-        if (k <= HIPATIA_METRIC_GLOBAL_IRRADIANCE) {
-          max_irrad_m_err = std::max(max_irrad_m_err, diff);
-        } else {
-          max_ratio_m_err = std::max(max_ratio_m_err, diff);
-        }
-        if (diff > atol + 2e-6 * std::abs(ra)) {
-          std::fprintf(stderr, "ERROR: annual metric %zu mismatch at cell=%zu: got=%.6g ref=%.6g\n",
-                       k, c, ga, ra);
-          ok = false;
-        }
-      }
-      for (size_t m = 0; m < M; ++m) {
-        const size_t idx = (c * n_metrics + k) * M + m;
-        const double gm = static_cast<double>(got_monthly[idx]);
-        const double rm = static_cast<double>(ref_monthly[idx]);
-        if (!std::isfinite(gm)) {
+    check_series(got_beam, ref_beam, "beam_irradiance");
+    check_series(got_diff, ref_diff, "diffuse_irradiance");
+    check_series(got_refl, ref_refl, "reflected_irradiance");
+    check_series(got_glob, ref_glob, "global_irradiance");
+    check_series(got_ubeam, ref_ubeam, "unoccluded_beam");
+    check_series(got_udiff, ref_udiff, "unoccluded_diffuse");
+    check_series(got_surf_urefl, ref_surf_urefl, "surf_unoccluded_reflected");
+
+    size_t sun_hours_mismatches = 0;
+    double max_irrad_m_err = 0.0;
+    double max_ratio_m_err = 0.0;
+    for (size_t c = 0; c < N; ++c) {
+      for (size_t k = 0; k < n_metrics; ++k) {
+        const double ga = got_annual[c * n_metrics + k];
+        const double ra = ref_annual[c * n_metrics + k];
+        if (!std::isfinite(ga)) {
           ok = false;
         }
         if (k == HIPATIA_METRIC_BEAM_SUN_HOURS) {
-          if (gm != rm) {
+          if (ga != ra) {
             ++sun_hours_mismatches;
           }
         } else {
-          const double diff = std::abs(gm - rm);
+          const double diff = std::abs(ga - ra);
           const double atol = (k <= HIPATIA_METRIC_GLOBAL_IRRADIANCE) ? 0.1 : 1e-5;
           if (k <= HIPATIA_METRIC_GLOBAL_IRRADIANCE) {
             max_irrad_m_err = std::max(max_irrad_m_err, diff);
           } else {
             max_ratio_m_err = std::max(max_ratio_m_err, diff);
           }
-          if (diff > atol + 2e-6 * std::abs(rm)) {
-            std::fprintf(stderr, "ERROR: monthly metric %zu mismatch at (cell=%zu, m=%zu): got=%.6g ref=%.6g\n",
-                         k, c, m, gm, rm);
+          if (diff > atol + 2e-6 * std::abs(ra)) {
+            std::fprintf(stderr, "ERROR: annual metric %zu mismatch at cell=%zu: got=%.6g ref=%.6g\n",
+                         k, c, ga, ra);
             ok = false;
+          }
+        }
+        for (size_t m = 0; m < M; ++m) {
+          const size_t idx = (c * n_metrics + k) * M + m;
+          const double gm = static_cast<double>(got_monthly[idx]);
+          const double rm = static_cast<double>(ref_monthly[idx]);
+          if (!std::isfinite(gm)) {
+            ok = false;
+          }
+          if (k == HIPATIA_METRIC_BEAM_SUN_HOURS) {
+            if (gm != rm) {
+              ++sun_hours_mismatches;
+            }
+          } else {
+            const double diff = std::abs(gm - rm);
+            const double atol = (k <= HIPATIA_METRIC_GLOBAL_IRRADIANCE) ? 0.1 : 1e-5;
+            if (k <= HIPATIA_METRIC_GLOBAL_IRRADIANCE) {
+              max_irrad_m_err = std::max(max_irrad_m_err, diff);
+            } else {
+              max_ratio_m_err = std::max(max_ratio_m_err, diff);
+            }
+            if (diff > atol + 2e-6 * std::abs(rm)) {
+              std::fprintf(stderr, "ERROR: monthly metric %zu mismatch at (cell=%zu, m=%zu): got=%.6g ref=%.6g\n",
+                           k, c, m, gm, rm);
+              ok = false;
+            }
           }
         }
       }
     }
-  }
-  if (sun_hours_mismatches > 0) {
-    std::fprintf(stderr, "ERROR: beam_sun_hours mismatches=%zu\n", sun_hours_mismatches);
-    ok = false;
-  }
-
-  // Energy balance check in MWh (1 MWh = 3.6e9 J)
-  const double j_to_mwh = 1.0 / (1e6 * hdr.hour_to_seconds);
-  const double got_eb[6] = {
-    out.energy_input, out.energy_absorbed, out.energy_to_sky,
-    out.energy_to_sink, out.uncomputed_energy, out.energy_balance
-  };
-  double max_eb_mwh_err = 0.0;
-  for (int i = 0; i < 6; ++i) {
-    const double gmwh = got_eb[i] * j_to_mwh;
-    const double rmwh = ref_eb_j[i] * j_to_mwh;
-    const double err = std::abs(gmwh - rmwh);
-    max_eb_mwh_err = std::max(max_eb_mwh_err, err);
-    if (!std::isfinite(gmwh) || err > 0.05 + 1e-6 * std::abs(rmwh)) {
-      std::fprintf(stderr, "ERROR: energy_balance[%d] MWh mismatch: got=%.6f ref=%.6f\n", i, gmwh, rmwh);
+    if (sun_hours_mismatches > 0) {
+      std::fprintf(stderr, "ERROR: beam_sun_hours mismatches=%zu\n", sun_hours_mismatches);
       ok = false;
+    }
+
+    const double j_to_mwh = 1.0 / (1e6 * hdr.hour_to_seconds);
+    const double got_eb[6] = {
+      out.energy_input, out.energy_absorbed, out.energy_to_sky,
+      out.energy_to_sink, out.uncomputed_energy, out.energy_balance
+    };
+    double max_eb_mwh_err = 0.0;
+    for (int i = 0; i < 6; ++i) {
+      const double gmwh = got_eb[i] * j_to_mwh;
+      const double rmwh = ref_eb_j[i] * j_to_mwh;
+      const double err = std::abs(gmwh - rmwh);
+      max_eb_mwh_err = std::max(max_eb_mwh_err, err);
+      if (!std::isfinite(gmwh) || err > 0.05 + 1e-6 * std::abs(rmwh)) {
+        std::fprintf(stderr, "ERROR: energy_balance[%d] MWh mismatch: got=%.6f ref=%.6f\n", i, gmwh, rmwh);
+        ok = false;
+      }
+    }
+
+    (void)max_abs;
+    (void)max_rel;
+    std::printf("  Dims: S=%zu N=%zu P=%zu T=%zu sky_model=%d nt=%d | T_PROC=%.6fs "
+                "(beam=%.4fs, diff=%.4fs, lu=%.4fs, solve=%.4fs, epi=%.4fs)\n",
+                S, N, P, T, hdr.sky_model, nt, out.proc_time_seconds,
+                out.beam_time_seconds, out.diffuse_time_seconds,
+                out.reflected_lu_time_seconds, out.reflected_solve_time_seconds,
+                out.epilogue_time_seconds);
+    std::printf("  Metrics: beam_sun_hours_mismatches=%zu, max_irrad_err=%.3e, max_ratio_err=%.3e\n",
+                sun_hours_mismatches, max_irrad_m_err, max_ratio_m_err);
+    std::printf("  Energy balance max error: %.3e MWh (tol 0.05 MWh)\n", max_eb_mwh_err);
+    if (!ok) {
+      return false;
     }
   }
 
-  (void)max_abs;
-  (void)max_rel;
-  std::printf("  Dims: S=%zu N=%zu P=%zu T=%zu sky_model=%d | T_PROC=%.6fs "
-              "(beam=%.4fs, diff=%.4fs, lu=%.4fs, solve=%.4fs, epi=%.4fs)\n",
-              S, N, P, T, hdr.sky_model, out.proc_time_seconds,
-              out.beam_time_seconds, out.diffuse_time_seconds,
-              out.reflected_lu_time_seconds, out.reflected_solve_time_seconds,
-              out.epilogue_time_seconds);
-  std::printf("  Metrics: beam_sun_hours_mismatches=%zu, max_irrad_err=%.3e, max_ratio_err=%.3e\n",
-              sun_hours_mismatches, max_irrad_m_err, max_ratio_m_err);
-  std::printf("  Energy balance max error: %.3e MWh (tol 0.05 MWh)\n", max_eb_mwh_err);
-
-  if (ok) {
-    std::printf("Rad snapshot verification PASSED!\n");
-  }
-  return ok;
+  std::printf("Rad snapshot verification PASSED (1T and 4T)!\n");
+  return true;
 }
 
 }  // namespace

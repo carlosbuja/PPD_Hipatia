@@ -66,6 +66,7 @@ class _HipatiaRadInput(ctypes.Structure):
     ('hours_per_day', ctypes.c_size_t),
     ('beam_mode', ctypes.c_int),
     ('sky_model', ctypes.c_int),
+    ('num_threads', ctypes.c_int),
     ('terrain_first_cell_idx', ctypes.c_int32),
     ('terrain_reflectivity', ctypes.c_double),
     ('min_solar_elevation', ctypes.c_double),
@@ -164,8 +165,13 @@ def _extract_canonical_view_factors(district, cells: list) -> np.ndarray:
   return np.ascontiguousarray(vf_obj.values[np.ix_(row_order, col_order)], dtype=np.float32)
 
 
-def run_radiation_model(district, config: RadiationConfiguration) -> RadiationOutput:
-  """Compute short-wave radiation over the geometry-ready District via C++17."""
+def _run_radiation_native(
+    district,
+    config: RadiationConfiguration,
+    *,
+    num_threads: int = 0,
+) -> RadiationOutput:
+  """Compute short-wave radiation over the geometry-ready District via C++17 + OpenMP."""
   if config.beam_rad_mode not in _BEAM_MODE_MAP:
     raise ValueError(
       f"Unknown beam_rad_mode '{config.beam_rad_mode}': expected one of {tuple(_BEAM_MODE_MAP)}."
@@ -304,6 +310,7 @@ def run_radiation_model(district, config: RadiationConfiguration) -> RadiationOu
     hours_per_day=hours_per_day,
     beam_mode=beam_mode,
     sky_model=sky_model,
+    num_threads=int(num_threads),
     terrain_first_cell_idx=terrain_first_cell_idx,
     terrain_reflectivity=terrain_reflectivity,
     min_solar_elevation=float(config.min_solar_elevation),
@@ -473,6 +480,11 @@ def run_radiation_model(district, config: RadiationConfiguration) -> RadiationOu
     )
 
   return RadiationOutput(district=district)
+
+
+def run_radiation_model(district, config: RadiationConfiguration) -> RadiationOutput:
+  """Compute short-wave radiation over the geometry-ready District via C++17 + OpenMP."""
+  return _run_radiation_native(district, config, num_threads=0)
 
 
 __all__ = ['run_radiation_model']

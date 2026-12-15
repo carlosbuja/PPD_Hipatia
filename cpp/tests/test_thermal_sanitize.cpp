@@ -109,6 +109,7 @@ struct ThermalBuffers {
     in->max_iterations = 100;
     in->num_threads = 1;
     in->collect_stage_timings = 1;
+    in->spatial_threshold = 0;
     in->hc_indoor = 2.0;
     in->hc_outdoor = 20.0;
     in->sigma = 5.67e-8;
@@ -354,6 +355,102 @@ bool run_synthetic_micro_test() {
 
   std::printf("Synthetic Thermal micro-test PASSED (lw_res=%.3e, flux_res=%.3e, conv_res=%.3e, T_PROC=%.6fs)\n",
               max_lw_res, max_flux_res, max_conv_res, out.proc_time_seconds);
+
+  // Multi-thread (4T) parity tests on both decoupled closed blocks and cross-coupled ring
+  for (int coupled_mode = 0; coupled_mode < 2; ++coupled_mode) {
+    const size_t n_mc = 16;
+    const size_t t_mc = 25;
+    ThermalBuffers mbuf;
+    mbuf.allocate_inputs(n_mc, t_mc, c_rows);
+    mbuf.allocate_outputs(n_mc, t_mc);
+
+    for (size_t j = 0; j < n_mc; ++j) {
+      mbuf.a0[j] = 26.0 + 0.5 * static_cast<double>(j);
+      mbuf.b0[j] = 1.6 + 0.1 * static_cast<double>(j);
+      mbuf.c0[j] = -(25.0 + 0.45 * static_cast<double>(j));
+      mbuf.eps[j] = 0.84 + 0.005 * static_cast<double>(j);
+    }
+    for (size_t lag = 0; lag < n_roots; ++lag) {
+      const size_t row = (n_coeff - 1) - lag;
+      const double decay = 0.10 / static_cast<double>(lag + 1);
+      for (size_t j = 0; j < n_mc; ++j) {
+        mbuf.ca[row * n_mc + j] = -decay * 2.5;
+        mbuf.cb[row * n_mc + j] = -decay * 0.5;
+        mbuf.cc[row * n_mc + j] = decay * 2.4;
+        mbuf.cd[row * n_mc + j] = decay * 0.2;
+      }
+    }
+    if (coupled_mode == 0) {
+      // 4 disjoint 4-cell blocks (all_slices_closed == true at 4T)
+      for (size_t b = 0; b < 4; ++b) {
+        const size_t base_c = b * 4;
+        for (size_t i = 0; i < 4; ++i) {
+          for (size_t j = 0; j < 4; ++j) {
+            if (i != j) {
+              mbuf.ff[(base_c + i) * n_mc + (base_c + j)] = 0.20;
+            }
+          }
+        }
+      }
+    } else {
+      // Cross-boundary ring coupling across all 16 cells (all_slices_closed == false at 4T)
+      for (size_t i = 0; i < n_mc; ++i) {
+        const size_t nxt = (i + 1) % n_mc;
+        const size_t prv = (i + n_mc - 1) % n_mc;
+        mbuf.ff[i * n_mc + nxt] = 0.24;
+        mbuf.ff[i * n_mc + prv] = 0.21;
+      }
+    }
+    for (size_t s = 0; s < t_mc; ++s) {
+      const double phase = 0.3 * static_cast<double>(s);
+      mbuf.ta_in[s] = 20.5 + 0.7 * std::sin(phase);
+      mbuf.ta_out[s] = 10.0 + 8.0 * std::sin(phase);
+      for (size_t j = 0; j < n_mc; ++j) {
+        const size_t idx = s * n_mc + j;
+        mbuf.solar[idx] = std::max(0.0, 450.0 * std::sin(phase)) * (0.75 + 0.02 * static_cast<double>(j));
+        mbuf.sky[idx] = 285.0 + 12.0 * std::cos(phase);
+        mbuf.ground[idx] = 35.0 + 4.0 * std::sin(phase);
+      }
+    }
+
+    HipatiaThermalInput min1{};
+    HipatiaThermalOutput mout1{};
+    mbuf.bind(&min1, &mout1, n_coeff, n_roots);
+    min1.num_threads = 1;
+    min1.spatial_threshold = 1;
+    if (hipatia_thermal_run(&min1, &mout1) != 0) {
+      std::fprintf(stderr, "ERROR: 1T multi-comp test failed (mode=%d)\n", coupled_mode);
+      return false;
+    }
+
+    const std::vector<double> r_tsi = mbuf.ts_in;
+    const std::vector<double> r_tso = mbuf.ts_out;
+    const std::vector<double> r_qsi = mbuf.qs_in;
+    const std::vector<double> r_qso = mbuf.qs_out;
+    const std::vector<double> r_qrd = mbuf.qrd;
+    const std::vector<double> r_qrdl = mbuf.qrdl;
+    const std::vector<double> r_j = mbuf.rad_j;
+    const std::vector<int32_t> r_nit = mbuf.niters;
+    const std::vector<uint8_t> r_ci = mbuf.conv_in;
+    const std::vector<uint8_t> r_co = mbuf.conv_out;
+
+    mbuf.allocate_outputs(n_mc, t_mc);
+    mbuf.bind(&min1, &mout1, n_coeff, n_roots);
+    min1.num_threads = 4;
+    min1.spatial_threshold = 1;
+    if (hipatia_thermal_run(&min1, &mout1) != 0) {
+      std::fprintf(stderr, "ERROR: 4T multi-comp test failed (mode=%d)\n", coupled_mode);
+      return false;
+    }
+    if (mbuf.ts_in != r_tsi || mbuf.ts_out != r_tso || mbuf.qs_in != r_qsi ||
+        mbuf.qs_out != r_qso || mbuf.qrd != r_qrd || mbuf.qrdl != r_qrdl ||
+        mbuf.rad_j != r_j || mbuf.niters != r_nit || mbuf.conv_in != r_ci ||
+        mbuf.conv_out != r_co) {
+      std::fprintf(stderr, "ERROR: 4T Thermal diverged from 1T on synthetic mode=%d\n", coupled_mode);
+      return false;
+    }
+  }
+  std::printf("Synthetic Thermal 4T OpenMP parity PASSED (closed & cross-coupled)!\n");
   return true;
 }
 
@@ -523,6 +620,41 @@ bool run_snapshot_test(const std::string& path) {
   std::printf("  Iter max diff=%d (tol 1), conv mismatches: in=%zu out=%zu\n",
               max_iter_diff, conv_in_mismatch, conv_out_mismatch);
   if (ok) {
+    const std::vector<double> seq_tsi = buf.ts_in;
+    const std::vector<double> seq_tso = buf.ts_out;
+    const std::vector<double> seq_qsi = buf.qs_in;
+    const std::vector<double> seq_qso = buf.qs_out;
+    const std::vector<double> seq_qrd = buf.qrd;
+    const std::vector<double> seq_qrdl = buf.qrdl;
+    const std::vector<double> seq_j = buf.rad_j;
+    const std::vector<int32_t> seq_nit = buf.niters;
+    const std::vector<uint8_t> seq_ci = buf.conv_in;
+    const std::vector<uint8_t> seq_co = buf.conv_out;
+
+    buf.allocate_outputs(n, t_steps);
+    buf.bind(&c_in, &c_out, static_cast<size_t>(hdr.n_coeff), static_cast<size_t>(hdr.n_roots));
+    c_in.max_iterations = static_cast<size_t>(hdr.max_iterations);
+    c_in.hc_indoor = hdr.hc_indoor;
+    c_in.hc_outdoor = hdr.hc_outdoor;
+    c_in.sigma = hdr.sigma;
+    c_in.rel_tol_pct = hdr.rel_tol_pct;
+    c_in.num_threads = 4;
+    c_in.spatial_threshold = 1;
+
+    const int rc4 = hipatia_thermal_run(&c_in, &c_out);
+    if (rc4 != 0) {
+      std::fprintf(stderr, "ERROR: 4T snapshot hipatia_thermal_run failed with rc=%d\n", rc4);
+      return false;
+    }
+    if (buf.ts_in != seq_tsi || buf.ts_out != seq_tso || buf.qs_in != seq_qsi ||
+        buf.qs_out != seq_qso || buf.qrd != seq_qrd || buf.qrdl != seq_qrdl ||
+        buf.rad_j != seq_j || buf.niters != seq_nit || buf.conv_in != seq_ci ||
+        buf.conv_out != seq_co) {
+      std::fprintf(stderr, "ERROR: 4T snapshot Thermal diverged from 1T output\n");
+      return false;
+    }
+    std::printf("  4T forced OpenMP parity PASSED (exact bit-for-bit FP64 match, T_PROC=%.6fs)\n",
+                c_out.proc_time_seconds);
     std::printf("Thermal snapshot verification PASSED!\n");
   }
   return ok;

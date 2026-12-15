@@ -1,4 +1,5 @@
 #include "hipatia_rad.h"
+#include "../common/omp_utils.h"
 
 #define FORCE_OPENBLAS_COMPLEX_STRUCT
 #define LAPACK_COMPLEX_STRUCTURE
@@ -123,13 +124,11 @@ void compute_beam_irradiance(const HipatiaRadInput* in,
                              HipatiaRadOutput* out,
                              const std::vector<double>& cell_ezs_e,
                              const std::vector<double>& cell_ezs_z,
-                             const std::vector<double>& cell_ezs_s) {
+                             const std::vector<double>& cell_ezs_s,
+                             int n_threads) {
   const size_t N = in->n_cells;
   const size_t P = in->n_patches;
   const size_t T = in->n_timesteps;
-
-  std::fill_n(out->beam_irradiance, N * T, 0.0f);
-  std::fill_n(out->unoccluded_beam_irradiance, N * T, 0.0f);
 
   std::vector<size_t> act_t;
   act_t.reserve(T);
@@ -140,6 +139,11 @@ void compute_beam_irradiance(const HipatiaRadInput* in,
   }
   const size_t K = act_t.size();
   if (K == 0) {
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
+    for (size_t c = 0; c < N; ++c) {
+      std::fill_n(out->beam_irradiance + c * T, T, 0.0f);
+      std::fill_n(out->unoccluded_beam_irradiance + c * T, T, 0.0f);
+    }
     return;
   }
 
@@ -184,6 +188,7 @@ void compute_beam_irradiance(const HipatiaRadInput* in,
     idx3.assign(K, -1);
   }
 
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
   for (size_t k = 0; k < K; ++k) {
     const size_t t = act_t[k];
     const double s_az = in->solar_az_deg[t] * kDegToRad;
@@ -276,6 +281,7 @@ void compute_beam_irradiance(const HipatiaRadInput* in,
     }
   }
 
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
   for (size_t c = 0; c < N; ++c) {
     const double ce = cell_ezs_e[c];
     const double cz = cell_ezs_z[c];
@@ -283,6 +289,8 @@ void compute_beam_irradiance(const HipatiaRadInput* in,
     const float* tau_row = in->transmissivity_patches + c * P;
     float* beam_row = out->beam_irradiance + c * T;
     float* unocc_row = out->unoccluded_beam_irradiance + c * T;
+    std::fill_n(beam_row, T, 0.0f);
+    std::fill_n(unocc_row, T, 0.0f);
 
     if (in->beam_mode != HIPATIA_BEAM_AVERAGE) {
       for (size_t k = 0; k < K; ++k) {
@@ -312,7 +320,9 @@ void compute_beam_irradiance(const HipatiaRadInput* in,
   }
 }
 
-void compute_diffuse_isotropic(const HipatiaRadInput* in, HipatiaRadOutput* out) {
+void compute_diffuse_isotropic(const HipatiaRadInput* in,
+                               HipatiaRadOutput* out,
+                               int n_threads) {
   const size_t N = in->n_cells;
   const size_t P = in->n_patches;
   const size_t T = in->n_timesteps;
@@ -324,9 +334,16 @@ void compute_diffuse_isotropic(const HipatiaRadInput* in, HipatiaRadOutput* out)
     sky_elev_mask[p] = (in->patch_data[p * 4 + 2] > 0.0) ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
   }
 
-  std::vector<float> vf_sky_occ(N, 0.0f);
-  std::vector<float> vf_sky_unocc(N, 0.0f);
+  std::vector<float> dh_used(T, 0.0f);
+  const float min_el_f = static_cast<float>(in->min_solar_elevation);
+  for (size_t t = 0; t < T; ++t) {
+    const float elev_f = static_cast<float>(in->solar_elev_deg[t]);
+    if (elev_f >= min_el_f) {
+      dh_used[t] = static_cast<float>(in->diffuse_horiz[t]);
+    }
+  }
 
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
   for (size_t c = 0; c < N; ++c) {
     const double nx = static_cast<double>(static_cast<float>(in->cell_normals[c * 3 + 0]));
     const double ny = static_cast<double>(static_cast<float>(in->cell_normals[c * 3 + 1]));
@@ -346,22 +363,8 @@ void compute_diffuse_isotropic(const HipatiaRadInput* in, HipatiaRadOutput* out)
         unocc_sum += static_cast<double>(base_w);
       }
     }
-    vf_sky_occ[c] = static_cast<float>(occ_sum);
-    vf_sky_unocc[c] = static_cast<float>(unocc_sum);
-  }
-
-  std::vector<float> dh_used(T, 0.0f);
-  const float min_el_f = static_cast<float>(in->min_solar_elevation);
-  for (size_t t = 0; t < T; ++t) {
-    const float elev_f = static_cast<float>(in->solar_elev_deg[t]);
-    if (elev_f >= min_el_f) {
-      dh_used[t] = static_cast<float>(in->diffuse_horiz[t]);
-    }
-  }
-
-  for (size_t c = 0; c < N; ++c) {
-    const float v_occ = vf_sky_occ[c];
-    const float v_unocc = vf_sky_unocc[c];
+    const float v_occ = static_cast<float>(occ_sum);
+    const float v_unocc = static_cast<float>(unocc_sum);
     float* diff_row = out->diffuse_irradiance + c * T;
     float* unocc_row = out->unoccluded_diffuse_irradiance + c * T;
     for (size_t t = 0; t < T; ++t) {
@@ -376,13 +379,19 @@ void compute_diffuse_anisotropic_perez(const HipatiaRadInput* in,
                                        HipatiaRadOutput* out,
                                        const std::vector<double>& cell_ezs_e,
                                        const std::vector<double>& cell_ezs_z,
-                                       const std::vector<double>& cell_ezs_s) {
+                                       const std::vector<double>& cell_ezs_s,
+                                       int n_threads) {
   const size_t N = in->n_cells;
   const size_t P = in->n_patches;
   const size_t T = in->n_timesteps;
 
-  std::fill_n(out->diffuse_irradiance, N * T, 0.0f);
-  std::fill_n(out->unoccluded_diffuse_irradiance, N * T, 0.0f);
+  auto zero_diffuse_outputs = [&]() {
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
+    for (size_t c = 0; c < N; ++c) {
+      std::fill_n(out->diffuse_irradiance + c * T, T, 0.0f);
+      std::fill_n(out->unoccluded_diffuse_irradiance + c * T, T, 0.0f);
+    }
+  };
 
   const float min_el_f = static_cast<float>(in->min_solar_elevation);
   std::vector<size_t> act_t;
@@ -396,6 +405,7 @@ void compute_diffuse_anisotropic_perez(const HipatiaRadInput* in,
   }
   const size_t K = act_t.size();
   if (K == 0) {
+    zero_diffuse_outputs();
     return;
   }
 
@@ -410,11 +420,41 @@ void compute_diffuse_anisotropic_perez(const HipatiaRadInput* in,
       ++n_sky;
     }
   }
-  for (size_t c = 0; c < N; ++c) {
-    const float* tau_row = in->transmissivity_patches + c * P;
-    for (size_t p = 0; p < P; ++p) {
-      if (patch_need_occ[p] == 0 && tau_row[p] != 0.0f) {
-        patch_need_occ[p] = 1;
+  if (n_threads <= 1) {
+    for (size_t c = 0; c < N; ++c) {
+      const float* tau_row = in->transmissivity_patches + c * P;
+      for (size_t p = 0; p < P; ++p) {
+        if (patch_need_occ[p] == 0 && tau_row[p] != 0.0f) {
+          patch_need_occ[p] = 1;
+        }
+      }
+    }
+  } else {
+    std::vector<uint8_t> thread_need(static_cast<size_t>(n_threads) * P, 0);
+#pragma omp parallel num_threads(n_threads)
+    {
+#ifdef _OPENMP
+      const int tid = omp_get_thread_num();
+#else
+      const int tid = 0;
+#endif
+      uint8_t* loc = thread_need.data() + static_cast<size_t>(tid) * P;
+#pragma omp for schedule(static)
+      for (size_t c = 0; c < N; ++c) {
+        const float* tau_row = in->transmissivity_patches + c * P;
+        for (size_t p = 0; p < P; ++p) {
+          if (loc[p] == 0 && tau_row[p] != 0.0f) {
+            loc[p] = 1;
+          }
+        }
+      }
+    }
+    for (int tid = 0; tid < n_threads; ++tid) {
+      const uint8_t* loc = thread_need.data() + static_cast<size_t>(tid) * P;
+      for (size_t p = 0; p < P; ++p) {
+        if (loc[p] != 0) {
+          patch_need_occ[p] = 1;
+        }
       }
     }
   }
@@ -434,6 +474,7 @@ void compute_diffuse_anisotropic_perez(const HipatiaRadInput* in,
   const size_t P_act = act_p.size();
   const size_t P_sky = n_sky;
   if (P_act == 0 || P_sky == 0) {
+    zero_diffuse_outputs();
     return;
   }
 
@@ -484,6 +525,7 @@ void compute_diffuse_anisotropic_perez(const HipatiaRadInput* in,
   std::vector<double> s_dir_s(K);
   std::vector<double> dh_act(K);
 
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
   for (size_t k = 0; k < K; ++k) {
     const size_t t = act_t[k];
     const float dh_f = static_cast<float>(in->diffuse_horiz[t]);
@@ -558,93 +600,160 @@ void compute_diffuse_anisotropic_perez(const HipatiaRadInput* in,
   std::vector<double> l_scaled(P_act * K);
   std::vector<double> norm_sum(K, 0.0);
 
-  for (size_t pi = 0; pi < P_act; ++pi) {
-    const double pe = p_dir_e[pi];
-    const double pz = p_dir_z[pi];
-    const double ps = p_dir_s[pi];
-    const double inv_cz = 1.0 / cos_zeta_safe[pi];
-    const double sky_w = (pi < P_sky) ? (cos_zeta_act[pi] * omega_act[pi]) : 0.0;
-    double* l_row = l_scaled.data() + pi * K;
+  if (n_threads <= 1) {
+    for (size_t pi = 0; pi < P_act; ++pi) {
+      const double pe = p_dir_e[pi];
+      const double pz = p_dir_z[pi];
+      const double ps = p_dir_s[pi];
+      const double inv_cz = 1.0 / cos_zeta_safe[pi];
+      const double sky_w = (pi < P_sky) ? (cos_zeta_act[pi] * omega_act[pi]) : 0.0;
+      double* l_row = l_scaled.data() + pi * K;
 
-    for (size_t k = 0; k < K; ++k) {
-      double cos_g = pe * s_dir_e[k] + pz * s_dir_z[k] + ps * s_dir_s[k];
-      cos_g = std::clamp(cos_g, -1.0, 1.0);
-      const double gam = std::acos(cos_g);
-      const double exp_arg = std::clamp(b_c[k] * inv_cz, -50.0, 50.0);
-      const double phi = std::max(0.0, 1.0 + a_c[k] * std::exp(exp_arg));
-      const double psi = std::max(0.0, 1.0 + c_c[k] * std::exp(d_c[k] * gam) + e_c[k] * (cos_g * cos_g));
-      const double rad = phi * psi;
-      l_row[k] = rad;
-      if (pi < P_sky) {
-        norm_sum[k] += rad * sky_w;
-      }
-    }
-  }
-
-  for (size_t k = 0; k < K; ++k) {
-    norm_sum[k] = (norm_sum[k] > 1e-6) ? (dh_act[k] / norm_sum[k]) : 0.0;
-  }
-  for (size_t pi = 0; pi < P_act; ++pi) {
-    double* l_row = l_scaled.data() + pi * K;
-    for (size_t k = 0; k < K; ++k) {
-      l_row[k] *= norm_sum[k];
-    }
-  }
-
-  // Blocked DGEMM over cell chunks to keep temporary buffers cache-friendly across all scales
-  const size_t cell_block = std::min<size_t>(512, N);
-  std::vector<double> w_occ_blk(cell_block * P_act);
-  std::vector<double> w_unocc_blk(cell_block * P_sky);
-  std::vector<double> e_occ_blk(cell_block * K);
-  std::vector<double> e_unocc_blk(cell_block * K);
-
-  for (size_t c_start = 0; c_start < N; c_start += cell_block) {
-    const size_t n_blk = std::min(cell_block, N - c_start);
-
-    for (size_t bc = 0; bc < n_blk; ++bc) {
-      const size_t c = c_start + bc;
-      const double ce = cell_ezs_e[c];
-      const double cz = cell_ezs_z[c];
-      const double cs = cell_ezs_s[c];
-      const float* tau_row = in->transmissivity_patches + c * P;
-      double* wo_row = w_occ_blk.data() + bc * P_act;
-      double* wu_row = w_unocc_blk.data() + bc * P_sky;
-
-      for (size_t pi = 0; pi < P_sky; ++pi) {
-        const double d = ce * p_dir_e[pi] + cz * p_dir_z[pi] + cs * p_dir_s[pi];
-        const double base_w = (d > 0.0) ? (d * omega_act[pi]) : 0.0;
-        wu_row[pi] = base_w;
-        wo_row[pi] = base_w * static_cast<double>(tau_row[act_p[pi]]);
-      }
-      for (size_t pi = P_sky; pi < P_act; ++pi) {
-        const double d = ce * p_dir_e[pi] + cz * p_dir_z[pi] + cs * p_dir_s[pi];
-        const double base_w = (d > 0.0) ? (d * omega_act[pi]) : 0.0;
-        wo_row[pi] = base_w * static_cast<double>(tau_row[act_p[pi]]);
-      }
-    }
-
-    cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                static_cast<int>(n_blk), static_cast<int>(K), static_cast<int>(P_act),
-                1.0, w_occ_blk.data(), static_cast<int>(P_act),
-                l_scaled.data(), static_cast<int>(K),
-                0.0, e_occ_blk.data(), static_cast<int>(K));
-
-    cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
-                static_cast<int>(n_blk), static_cast<int>(K), static_cast<int>(P_sky),
-                1.0, w_unocc_blk.data(), static_cast<int>(P_sky),
-                l_scaled.data(), static_cast<int>(K),
-                0.0, e_unocc_blk.data(), static_cast<int>(K));
-
-    for (size_t bc = 0; bc < n_blk; ++bc) {
-      const size_t c = c_start + bc;
-      const double* eo_row = e_occ_blk.data() + bc * K;
-      const double* eu_row = e_unocc_blk.data() + bc * K;
-      float* diff_row = out->diffuse_irradiance + c * T;
-      float* unocc_row = out->unoccluded_diffuse_irradiance + c * T;
       for (size_t k = 0; k < K; ++k) {
-        const size_t t = act_t[k];
-        diff_row[t] = static_cast<float>(std::max(0.0, eo_row[k]));
-        unocc_row[t] = static_cast<float>(std::max(0.0, eu_row[k]));
+        double cos_g = pe * s_dir_e[k] + pz * s_dir_z[k] + ps * s_dir_s[k];
+        cos_g = std::clamp(cos_g, -1.0, 1.0);
+        const double gam = std::acos(cos_g);
+        const double exp_arg = std::clamp(b_c[k] * inv_cz, -50.0, 50.0);
+        const double phi = std::max(0.0, 1.0 + a_c[k] * std::exp(exp_arg));
+        const double psi = std::max(0.0, 1.0 + c_c[k] * std::exp(d_c[k] * gam) + e_c[k] * (cos_g * cos_g));
+        const double rad = phi * psi;
+        l_row[k] = rad;
+        if (pi < P_sky) {
+          norm_sum[k] += rad * sky_w;
+        }
+      }
+    }
+
+    for (size_t k = 0; k < K; ++k) {
+      norm_sum[k] = (norm_sum[k] > 1e-6) ? (dh_act[k] / norm_sum[k]) : 0.0;
+    }
+    for (size_t pi = 0; pi < P_act; ++pi) {
+      double* l_row = l_scaled.data() + pi * K;
+      for (size_t k = 0; k < K; ++k) {
+        l_row[k] *= norm_sum[k];
+      }
+    }
+  } else {
+    int actual_threads = 1;
+    std::vector<double> thread_norm(static_cast<size_t>(n_threads) * K, 0.0);
+#pragma omp parallel num_threads(n_threads)
+    {
+#ifdef _OPENMP
+      const int tid = omp_get_thread_num();
+#pragma omp single
+      {
+        actual_threads = omp_get_num_threads();
+      }
+#else
+      const int tid = 0;
+#endif
+      double* loc_norm = thread_norm.data() + static_cast<size_t>(tid) * K;
+#pragma omp for schedule(static)
+      for (size_t pi = 0; pi < P_act; ++pi) {
+        const double pe = p_dir_e[pi];
+        const double pz = p_dir_z[pi];
+        const double ps = p_dir_s[pi];
+        const double inv_cz = 1.0 / cos_zeta_safe[pi];
+        const double sky_w = (pi < P_sky) ? (cos_zeta_act[pi] * omega_act[pi]) : 0.0;
+        double* l_row = l_scaled.data() + pi * K;
+
+        for (size_t k = 0; k < K; ++k) {
+          double cos_g = pe * s_dir_e[k] + pz * s_dir_z[k] + ps * s_dir_s[k];
+          cos_g = std::clamp(cos_g, -1.0, 1.0);
+          const double gam = std::acos(cos_g);
+          const double exp_arg = std::clamp(b_c[k] * inv_cz, -50.0, 50.0);
+          const double phi = std::max(0.0, 1.0 + a_c[k] * std::exp(exp_arg));
+          const double psi = std::max(0.0, 1.0 + c_c[k] * std::exp(d_c[k] * gam) + e_c[k] * (cos_g * cos_g));
+          const double rad = phi * psi;
+          l_row[k] = rad;
+          if (pi < P_sky) {
+            loc_norm[k] += rad * sky_w;
+          }
+        }
+      }
+
+#pragma omp for schedule(static)
+      for (size_t k = 0; k < K; ++k) {
+        double sum_k = 0.0;
+        for (int t_id = 0; t_id < actual_threads; ++t_id) {
+          sum_k += thread_norm[static_cast<size_t>(t_id) * K + k];
+        }
+        norm_sum[k] = (sum_k > 1e-6) ? (dh_act[k] / sum_k) : 0.0;
+      }
+
+#pragma omp for schedule(static)
+      for (size_t pi = 0; pi < P_act; ++pi) {
+        double* l_row = l_scaled.data() + pi * K;
+        for (size_t k = 0; k < K; ++k) {
+          l_row[k] *= norm_sum[k];
+        }
+      }
+    }
+  }
+
+  // Blocked DGEMM over cell chunks (single-threaded OpenBLAS per OpenMP thread to avoid oversubscription)
+  const size_t cell_block = (n_threads > 1) ? std::min<size_t>(64, N) : std::min<size_t>(256, N);
+  const size_t n_blocks = (N + cell_block - 1) / cell_block;
+
+#pragma omp parallel num_threads(n_threads) if(n_threads > 1)
+  {
+    std::vector<double> w_occ_blk(cell_block * P_act);
+    std::vector<double> w_unocc_blk(cell_block * P_sky);
+    std::vector<double> e_occ_blk(cell_block * K);
+    std::vector<double> e_unocc_blk(cell_block * K);
+
+#pragma omp for schedule(dynamic, 1)
+    for (size_t blk = 0; blk < n_blocks; ++blk) {
+      const size_t c_start = blk * cell_block;
+      const size_t n_blk = std::min(cell_block, N - c_start);
+
+      for (size_t bc = 0; bc < n_blk; ++bc) {
+        const size_t c = c_start + bc;
+        const double ce = cell_ezs_e[c];
+        const double cz = cell_ezs_z[c];
+        const double cs = cell_ezs_s[c];
+        const float* tau_row = in->transmissivity_patches + c * P;
+        double* wo_row = w_occ_blk.data() + bc * P_act;
+        double* wu_row = w_unocc_blk.data() + bc * P_sky;
+
+        for (size_t pi = 0; pi < P_sky; ++pi) {
+          const double d = ce * p_dir_e[pi] + cz * p_dir_z[pi] + cs * p_dir_s[pi];
+          const double base_w = (d > 0.0) ? (d * omega_act[pi]) : 0.0;
+          wu_row[pi] = base_w;
+          wo_row[pi] = base_w * static_cast<double>(tau_row[act_p[pi]]);
+        }
+        for (size_t pi = P_sky; pi < P_act; ++pi) {
+          const double d = ce * p_dir_e[pi] + cz * p_dir_z[pi] + cs * p_dir_s[pi];
+          const double base_w = (d > 0.0) ? (d * omega_act[pi]) : 0.0;
+          wo_row[pi] = base_w * static_cast<double>(tau_row[act_p[pi]]);
+        }
+      }
+
+      cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
+                  static_cast<int>(n_blk), static_cast<int>(K), static_cast<int>(P_act),
+                  1.0, w_occ_blk.data(), static_cast<int>(P_act),
+                  l_scaled.data(), static_cast<int>(K),
+                  0.0, e_occ_blk.data(), static_cast<int>(K));
+
+      cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
+                  static_cast<int>(n_blk), static_cast<int>(K), static_cast<int>(P_sky),
+                  1.0, w_unocc_blk.data(), static_cast<int>(P_sky),
+                  l_scaled.data(), static_cast<int>(K),
+                  0.0, e_unocc_blk.data(), static_cast<int>(K));
+
+      for (size_t bc = 0; bc < n_blk; ++bc) {
+        const size_t c = c_start + bc;
+        const double* eo_row = e_occ_blk.data() + bc * K;
+        const double* eu_row = e_unocc_blk.data() + bc * K;
+        float* diff_row = out->diffuse_irradiance + c * T;
+        float* unocc_row = out->unoccluded_diffuse_irradiance + c * T;
+        std::fill_n(diff_row, T, 0.0f);
+        std::fill_n(unocc_row, T, 0.0f);
+        for (size_t k = 0; k < K; ++k) {
+          const size_t t = act_t[k];
+          diff_row[t] = static_cast<float>(std::max(0.0, eo_row[k]));
+          unocc_row[t] = static_cast<float>(std::max(0.0, eu_row[k]));
+        }
       }
     }
   }
@@ -660,6 +769,7 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
     return rc_contract;
   }
 
+  const int n_threads = hipatia_detail::resolve_omp_threads(in->num_threads);
   if (openblas_set_num_threads != nullptr) {
     openblas_set_num_threads(1);
   }
@@ -675,6 +785,7 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
   std::vector<double> cell_ezs_e(N);
   std::vector<double> cell_ezs_z(N);
   std::vector<double> cell_ezs_s(N);
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
   for (size_t c = 0; c < N; ++c) {
     cell_ezs_e[c] = static_cast<double>(static_cast<float>(in->cell_normals[c * 3 + 0]));
     cell_ezs_z[c] = static_cast<double>(static_cast<float>(in->cell_normals[c * 3 + 2]));
@@ -683,16 +794,16 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
 
   // Stage 1: beam_irradiance
   const auto t_beam_0 = std::chrono::steady_clock::now();
-  compute_beam_irradiance(in, out, cell_ezs_e, cell_ezs_z, cell_ezs_s);
+  compute_beam_irradiance(in, out, cell_ezs_e, cell_ezs_z, cell_ezs_s, n_threads);
   const auto t_beam_1 = std::chrono::steady_clock::now();
   out->beam_time_seconds = std::chrono::duration<double>(t_beam_1 - t_beam_0).count();
 
   // Stage 2: diffuse_irradiance
   const auto t_diff_0 = std::chrono::steady_clock::now();
   if (in->sky_model == HIPATIA_SKY_ISOTROPIC) {
-    compute_diffuse_isotropic(in, out);
+    compute_diffuse_isotropic(in, out, n_threads);
   } else {
-    compute_diffuse_anisotropic_perez(in, out, cell_ezs_e, cell_ezs_z, cell_ezs_s);
+    compute_diffuse_anisotropic_perez(in, out, cell_ezs_e, cell_ezs_z, cell_ezs_s, n_threads);
   }
   const auto t_diff_1 = std::chrono::steady_clock::now();
   out->diffuse_time_seconds = std::chrono::duration<double>(t_diff_1 - t_diff_0).count();
@@ -709,6 +820,7 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
 
   const auto t_lu_0 = std::chrono::steady_clock::now();
   std::vector<double> A_col(N * N);
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
   for (size_t col = 0; col < N; ++col) {
     double* a_col_ptr = A_col.data() + col * N;
     for (size_t row = 0; row < N; ++row) {
@@ -717,7 +829,13 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
     }
   }
   std::vector<lapack_int> ipiv(N);
+  if (openblas_set_num_threads != nullptr && n_threads > 1 && N >= 1024) {
+    openblas_set_num_threads(n_threads);
+  }
   const lapack_int lu_info = LAPACKE_dgetrf(LAPACK_COL_MAJOR, n_lap, n_lap, A_col.data(), n_lap, ipiv.data());
+  if (openblas_set_num_threads != nullptr) {
+    openblas_set_num_threads(1);
+  }
   const auto t_lu_1 = std::chrono::steady_clock::now();
   out->reflected_lu_time_seconds = std::chrono::duration<double>(t_lu_1 - t_lu_0).count();
   if (lu_info != 0) {
@@ -726,15 +844,49 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
 
   const auto t_solve_0 = std::chrono::steady_clock::now();
   std::vector<uint8_t> rad_active_mask(T, 0);
-  for (size_t c = 0; c < N; ++c) {
-    if (in->cell_rho[c] == 0.0) {
-      continue;
+  if (n_threads <= 1) {
+    for (size_t c = 0; c < N; ++c) {
+      if (in->cell_rho[c] == 0.0) {
+        continue;
+      }
+      const float* beam_row = out->beam_irradiance + c * T;
+      const float* diff_row = out->diffuse_irradiance + c * T;
+      for (size_t t = 0; t < T; ++t) {
+        if (beam_row[t] != 0.0f || diff_row[t] != 0.0f) {
+          rad_active_mask[t] = 1;
+        }
+      }
     }
-    const float* beam_row = out->beam_irradiance + c * T;
-    const float* diff_row = out->diffuse_irradiance + c * T;
-    for (size_t t = 0; t < T; ++t) {
-      if (beam_row[t] != 0.0f || diff_row[t] != 0.0f) {
-        rad_active_mask[t] = 1;
+  } else {
+    std::vector<uint8_t> thread_mask(static_cast<size_t>(n_threads) * T, 0);
+#pragma omp parallel num_threads(n_threads)
+    {
+#ifdef _OPENMP
+      const int tid = omp_get_thread_num();
+#else
+      const int tid = 0;
+#endif
+      uint8_t* loc = thread_mask.data() + static_cast<size_t>(tid) * T;
+#pragma omp for schedule(static)
+      for (size_t c = 0; c < N; ++c) {
+        if (in->cell_rho[c] == 0.0) {
+          continue;
+        }
+        const float* beam_row = out->beam_irradiance + c * T;
+        const float* diff_row = out->diffuse_irradiance + c * T;
+        for (size_t t = 0; t < T; ++t) {
+          if (beam_row[t] != 0.0f || diff_row[t] != 0.0f) {
+            loc[t] = 1;
+          }
+        }
+      }
+    }
+    for (int tid = 0; tid < n_threads; ++tid) {
+      const uint8_t* loc = thread_mask.data() + static_cast<size_t>(tid) * T;
+      for (size_t t = 0; t < T; ++t) {
+        if (loc[t] != 0) {
+          rad_active_mask[t] = 1;
+        }
       }
     }
   }
@@ -750,6 +902,7 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
   std::vector<double> refl_act;
   if (K_rad > 0) {
     std::vector<double> rhs_J(N * K_rad);
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
     for (size_t k = 0; k < K_rad; ++k) {
       const size_t t = rad_act_t[k];
       double* col_ptr = rhs_J.data() + k * N;
@@ -760,11 +913,39 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
       }
     }
 
-    const lapack_int solve_info = LAPACKE_dgetrs(
-        LAPACK_COL_MAJOR, 'N', n_lap, static_cast<lapack_int>(K_rad),
-        A_col.data(), n_lap, ipiv.data(), rhs_J.data(), n_lap);
-    if (solve_info != 0) {
-      return -11;
+    if (n_threads <= 1 || K_rad <= 1) {
+      const lapack_int solve_info = LAPACKE_dgetrs(
+          LAPACK_COL_MAJOR, 'N', n_lap, static_cast<lapack_int>(K_rad),
+          A_col.data(), n_lap, ipiv.data(), rhs_J.data(), n_lap);
+      if (solve_info != 0) {
+        return -11;
+      }
+    } else {
+      int solve_err = 0;
+#pragma omp parallel num_threads(n_threads) reduction(|:solve_err)
+      {
+#ifdef _OPENMP
+        const int tid = omp_get_thread_num();
+        const int nthr = omp_get_num_threads();
+#else
+        const int tid = 0;
+        const int nthr = 1;
+#endif
+        const size_t k_begin = (K_rad * static_cast<size_t>(tid)) / static_cast<size_t>(nthr);
+        const size_t k_end = (K_rad * static_cast<size_t>(tid + 1)) / static_cast<size_t>(nthr);
+        if (k_end > k_begin) {
+          const lapack_int nrhs_loc = static_cast<lapack_int>(k_end - k_begin);
+          const lapack_int info = LAPACKE_dgetrs(
+              LAPACK_COL_MAJOR, 'N', n_lap, nrhs_loc,
+              A_col.data(), n_lap, ipiv.data(), rhs_J.data() + k_begin * N, n_lap);
+          if (info != 0) {
+            solve_err = 1;
+          }
+        }
+      }
+      if (solve_err != 0) {
+        return -11;
+      }
     }
 
     // Free LU matrix and pivots before allocating dense view_factors double buffer
@@ -774,6 +955,7 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
     }
 
     std::vector<double> vf_f64(N * N);
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
     for (size_t row = 0; row < N; ++row) {
       const float* vf_src = in->view_factors + row * vf_stride;
       double* vf_dst = vf_f64.data() + row * N;
@@ -783,11 +965,33 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
     }
 
     refl_act.resize(N * K_rad);
-    cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
-                static_cast<int>(N), static_cast<int>(K_rad), static_cast<int>(N),
-                1.0, vf_f64.data(), static_cast<int>(N),
-                rhs_J.data(), static_cast<int>(N),
-                0.0, refl_act.data(), static_cast<int>(K_rad));
+    if (n_threads <= 1 || N < 64) {
+      cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
+                  static_cast<int>(N), static_cast<int>(K_rad), static_cast<int>(N),
+                  1.0, vf_f64.data(), static_cast<int>(N),
+                  rhs_J.data(), static_cast<int>(N),
+                  0.0, refl_act.data(), static_cast<int>(K_rad));
+    } else {
+#pragma omp parallel num_threads(n_threads)
+      {
+#ifdef _OPENMP
+        const int tid = omp_get_thread_num();
+        const int nthr = omp_get_num_threads();
+#else
+        const int tid = 0;
+        const int nthr = 1;
+#endif
+        const size_t r_begin = (N * static_cast<size_t>(tid)) / static_cast<size_t>(nthr);
+        const size_t r_end = (N * static_cast<size_t>(tid + 1)) / static_cast<size_t>(nthr);
+        if (r_end > r_begin) {
+          cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasTrans,
+                      static_cast<int>(r_end - r_begin), static_cast<int>(K_rad), static_cast<int>(N),
+                      1.0, vf_f64.data() + r_begin * N, static_cast<int>(N),
+                      rhs_J.data(), static_cast<int>(N),
+                      0.0, refl_act.data() + r_begin * K_rad, static_cast<int>(K_rad));
+        }
+      }
+    }
   } else {
     std::vector<double>().swap(A_col);
     std::vector<lapack_int>().swap(ipiv);
@@ -802,6 +1006,7 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
     for (size_t t = 0; t < T; ++t) {
       terrain_ghi[t] = static_cast<double>(ub_tfc[t] + ud_tfc[t]);
     }
+#pragma omp parallel for num_threads(n_threads) schedule(static) if(n_threads > 1)
     for (size_t s = 0; s < S; ++s) {
       const double gvf = 0.5 * (1.0 - std::cos(in->surf_zenith[s]));
       const double tr = in->terrain_reflectivity;
@@ -828,7 +1033,11 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
   const size_t n_months = in->n_months;
   const size_t seg_count = (n_months > 0) ? n_months : 1;
 
-  for (size_t c = 0; c < N; ++c) {
+  auto process_epilogue_cell = [&](size_t c,
+                                   double* loc_abs,
+                                   double* loc_sky,
+                                   double* loc_sink,
+                                   double* loc_lost) {
     const float* beam_row = out->beam_irradiance + c * T;
     const float* diff_row = out->diffuse_irradiance + c * T;
     float* refl_row = out->reflected_irradiance + c * T;
@@ -900,10 +1109,10 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
           ++bshm_cnt;
         }
 
-        eb_abs[t] += w_abs * g_d;
-        eb_sky[t] += w_sky * g_d;
-        eb_sink[t] += w_sink * g_d;
-        eb_lost[t] += w_lost * r_d;
+        loc_abs[t] += w_abs * g_d;
+        loc_sky[t] += w_sky * g_d;
+        loc_sink[t] += w_sink * g_d;
+        loc_lost[t] += w_lost * r_d;
       }
 
       ba += bm;
@@ -953,6 +1162,60 @@ int hipatia_rad_run(const HipatiaRadInput* in, HipatiaRadOutput* out) {
     a_dst[HIPATIA_METRIC_RR] = (urfa > 0.0) ? (rfa / urfa) : 0.0;
     a_dst[HIPATIA_METRIC_SSR] = (uga > 0.0) ? (gla / uga) : 0.0;
     a_dst[HIPATIA_METRIC_BEAM_SUN_HOURS] = static_cast<double>(bsha_cnt);
+  };
+
+  if (n_threads <= 1) {
+    for (size_t c = 0; c < N; ++c) {
+      process_epilogue_cell(c, eb_abs.data(), eb_sky.data(), eb_sink.data(), eb_lost.data());
+    }
+  } else {
+    int actual_threads = 1;
+    std::vector<double> eb_abs_all(static_cast<size_t>(n_threads) * T, 0.0);
+    std::vector<double> eb_sky_all(static_cast<size_t>(n_threads) * T, 0.0);
+    std::vector<double> eb_sink_all(static_cast<size_t>(n_threads) * T, 0.0);
+    std::vector<double> eb_lost_all(static_cast<size_t>(n_threads) * T, 0.0);
+
+#pragma omp parallel num_threads(n_threads)
+    {
+#ifdef _OPENMP
+      const int tid = omp_get_thread_num();
+#pragma omp single
+      {
+        actual_threads = omp_get_num_threads();
+      }
+#else
+      const int tid = 0;
+#endif
+      const size_t t_off = static_cast<size_t>(tid) * T;
+      double* loc_abs = eb_abs_all.data() + t_off;
+      double* loc_sky = eb_sky_all.data() + t_off;
+      double* loc_sink = eb_sink_all.data() + t_off;
+      double* loc_lost = eb_lost_all.data() + t_off;
+
+#pragma omp for schedule(static)
+      for (size_t c = 0; c < N; ++c) {
+        process_epilogue_cell(c, loc_abs, loc_sky, loc_sink, loc_lost);
+      }
+
+#pragma omp for schedule(static)
+      for (size_t t = 0; t < T; ++t) {
+        double a = 0.0;
+        double k = 0.0;
+        double s = 0.0;
+        double l = 0.0;
+        for (int t_id = 0; t_id < actual_threads; ++t_id) {
+          const size_t idx = static_cast<size_t>(t_id) * T + t;
+          a += eb_abs_all[idx];
+          k += eb_sky_all[idx];
+          s += eb_sink_all[idx];
+          l += eb_lost_all[idx];
+        }
+        eb_abs[t] = a;
+        eb_sky[t] = k;
+        eb_sink[t] = s;
+        eb_lost[t] = l;
+      }
+    }
   }
 
   // Finalize district energy balance scalars

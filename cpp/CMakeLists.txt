@@ -11,6 +11,8 @@ if(CMAKE_BUILD_TYPE STREQUAL "Sanitize")
   set(HIPATIA_SANITIZE ON)
 endif()
 
+find_package(OpenMP REQUIRED)
+
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(OPENBLAS QUIET openblas)
@@ -53,22 +55,23 @@ target_include_directories(hipatia_cpp SYSTEM PRIVATE
 target_link_libraries(hipatia_cpp PRIVATE
   ${LAPACKE_LINK_LIBRARIES}
   ${OPENBLAS_LINK_LIBRARIES}
+  OpenMP::OpenMP_CXX
 )
 
 add_executable(test_view_sanitize
   tests/test_view_sanitize.cpp
 )
-target_link_libraries(test_view_sanitize PRIVATE hipatia_cpp)
+target_link_libraries(test_view_sanitize PRIVATE hipatia_cpp OpenMP::OpenMP_CXX)
 
 add_executable(test_rad_sanitize
   tests/test_rad_sanitize.cpp
 )
-target_link_libraries(test_rad_sanitize PRIVATE hipatia_cpp)
+target_link_libraries(test_rad_sanitize PRIVATE hipatia_cpp OpenMP::OpenMP_CXX)
 
 add_executable(test_thermal_sanitize
   tests/test_thermal_sanitize.cpp
 )
-target_link_libraries(test_thermal_sanitize PRIVATE hipatia_cpp)
+target_link_libraries(test_thermal_sanitize PRIVATE hipatia_cpp OpenMP::OpenMP_CXX)
 
 if(HIPATIA_SANITIZE)
   set(HIPATIA_SAN_FLAGS
@@ -94,8 +97,4 @@ else()
   target_compile_options(test_view_sanitize PRIVATE ${HIPATIA_REL_FLAGS})
   target_compile_options(test_rad_sanitize PRIVATE ${HIPATIA_REL_FLAGS})
   target_compile_options(test_thermal_sanitize PRIVATE ${HIPATIA_REL_FLAGS})
-  find_package(OpenMP QUIET)
-  if(OpenMP_CXX_FOUND)
-    target_link_libraries(hipatia_cpp PRIVATE OpenMP::OpenMP_CXX)
-  endif()
 endif()

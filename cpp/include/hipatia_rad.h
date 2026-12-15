@@ -18,6 +18,7 @@ typedef struct HipatiaRadInput {
   size_t hours_per_day;
   int beam_mode;
   int sky_model;
+  int num_threads;     /* 0 = omp_get_max_threads(), 1 = sequential, >= 2 = explicit thread count */
   int32_t terrain_first_cell_idx;
   double terrain_reflectivity;
   double min_solar_elevation;
