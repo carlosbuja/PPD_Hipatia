@@ -1,4 +1,5 @@
 #include "hipatia_thermal.h"
+#include "hipatia_flat_types.h"
 #include "../common/omp_utils.h"
 
 #define FORCE_OPENBLAS_COMPLEX_STRUCT
@@ -555,8 +556,9 @@ int hipatia_thermal_run(const HipatiaThermalInput* in, HipatiaThermalOutput* out
     int auto_threads = static_cast<int>(
         std::min<size_t>(static_cast<size_t>(omp_max), max_by_grain));
     if (std::getenv("OMP_NUM_THREADS") == nullptr && omp_max >= kAutoSmtCheckMinMaxThreads) {
-      const int smt_cap = std::max(kAutoSmtMinCap, omp_max / 2);
-      auto_threads = std::min(auto_threads, smt_cap);
+      const int phys_cores = hipatia_detail::detect_physical_cores(omp_max);
+      const int phys_cap = std::max(kAutoSmtMinCap, phys_cores);
+      auto_threads = std::min(auto_threads, phys_cap);
     }
     req_threads = auto_threads;
   } else {
@@ -1227,3 +1229,15 @@ int hipatia_thermal_run(const HipatiaThermalInput* in, HipatiaThermalOutput* out
   out->proc_time_seconds = std::chrono::duration<double>(clock::now() - t_proc_start).count();
   return 0;
 }
+
+extern "C" {
+
+int hipatia_omp_max_threads(void) {
+  return hipatia_detail::resolve_omp_threads(0);
+}
+
+int hipatia_detect_physical_cores(void) {
+  return hipatia_detail::detect_physical_cores(hipatia_detail::resolve_omp_threads(0));
+}
+
+}  // extern "C"

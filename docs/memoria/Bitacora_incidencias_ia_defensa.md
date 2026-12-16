@@ -1,0 +1,78 @@
+# Bitácora General de Incidencias Humano–IA y Decisiones de Ingeniería (Defensa Oral — Bloques 0 a 5)
+
+> [!NOTE]
+> Documento vivo y transversal para defensa oral mantenido de forma continua en cada hito o cambio del proyecto junto a [`.agents/logs/ai_engineering_log.md`](../../.agents/logs/ai_engineering_log.md), [`B0_arquitectura_y_entorno.md`](B0_arquitectura_y_entorno.md), [`B1_portabilidad_cpp.md`](B1_portabilidad_cpp.md) y [`B2_openmp_cpu.md`](B2_openmp_cpu.md).
+
+**Contexto rápido para el tribunal:** A lo largo de los distintos bloques del Reto Hipatia hemos trabajado con un flujo multiagente sincronizado entre dos equipos (**PC-Casa** `AMD Ryzen 5 3600` y **PC-Lab** `Intel Core i5-14400F` con GPU `RTX 3050`), combinando desarrollo C++17/HPC con verificación independiente. Esta bitácora registra cronológicamente tanto las **incidencias de usuario, cuotas, entorno y hardware** como los **errores o suposiciones erróneas de la propia IA** que fueron cazados, corregidos y verificados antes de consolidar cada fase.
+
+---
+
+## Fase 0 — Arranque, Descompresión y Sincronización Inicial en WSL2
+
+1. **Descarga partida de Google Drive incompleta y mezcla de pares ZIP (`-001.zip` vs `-002.zip`):**
+   - **Qué ocurrió:** Inicialmente solo estaba presente el lote `105031Z-1-002.zip` (faltaban `26` ficheros `.py`) y después quedaron mezclados archivos de lotes distintos (`105031Z` vs `123249Z`), faltando aún `15` archivos `.py` necesarios para `run_practice`.
+   - **Solución:** Se verificó la integridad CRC (`testzip() -> None`) del par completo `123249Z-1-001.zip` + `-002.zip` (`300` entradas combinadas, `0` `.py` ausentes) y se extrajo de forma limpia.
+2. **Anidamiento en subcarpeta `Reto/`, flujos NTFS `:Zone.Identifier` y fallo SSH hacia GitHub:**
+   - **Qué ocurrió:** El paquete quedó inicialmente anidado bajo `Reto/`, Windows añadió flujos alternativos `:Zone.Identifier` y `git push` fallaba por `Permission denied (publickey)` al no existir clave SSH configurada.
+   - **Solución:** Se aplanó la estructura oficial en la raíz, se limpió y bloqueó `*:Zone.Identifier` en [`.gitignore`](../../.gitignore) y se conmutó el remoto a HTTPS autenticado con `gh`.
+
+---
+
+## Fase 1 (Bloque 1) — Paso de Python a C++17 Secuencial
+
+### 1.1 Problemas originados por cuotas, cuotas de modelos o entorno Multi-PC
+1. **Límite de cuota en Claude y uso inicial de alias antiguos (`Hito 1.1`):**
+   - **Qué ocurrió:** Al arrancar `View`, la cuota de tokens de Claude estaba agotada/restringida y en las primeras delegaciones se usaron alias genéricos antiguos (`pro` y `flash`).
+   - **Solución:** Se actualizaron [`AGENTS.md`](../../AGENTS.md) y [`B5_metodologia_experimentacion_e_ia.md`](B5_metodologia_experimentacion_e_ia.md) para prohibir tanto Claude como los alias heredados, fijando exclusivamente modelos Google Gemini de última generación (`Orchestrator Carbon` y familia `Gemini 4`).
+2. **Fricciones al alternar entre PC-Casa y PC-Lab:**
+   - **Qué ocurrió:** Las carpetas `cpp/build-sanitize/` no estaban inicialmente ignoradas en Git, en la raíz de PC-Lab quedó olvidado un archivo vacío llamado `python`, y algunas tablas tenían rutas absolutas locales de una sola máquina.
+   - **Solución:** Se blindó [`.gitignore`](../../.gitignore) con `cpp/build-*/`, se eliminó el fichero residual antes de perfilar `Rad` y se normalizaron las referencias a rutas relativas portables.
+3. **Techo de memoria RAM (`7,72 GiB`) en WSL2 de PC-Casa al probar `xlarge` (`Hito 1.3`):**
+   - **Qué ocurrió:** Ejecutar `View + Rad` en escala `xlarge` ($11.328$ celdas $\times$ $21.242$ parches) superaba los `7,72 GiB` asignados a WSL2 en Casa.
+   - **Solución:** Se certificó el simulador completo `19/19 OK` hasta `large` en Casa y `Thermal xlarge` (`3.050` muros) de forma independiente (`10/10 OK`), reservando `View+Rad xlarge` para PC-Lab (`15,54 GiB` RAM).
+
+### 1.2 Problemas técnicos y numéricos cazados a los modelos de IA en B1
+4. **Primera versión de `View` funcional pero "sucia" en cronometraje y defensas (`Hito 1.1`):**
+   - **El fallo del modelo:** La librería compartida se compilaba/cargaba de forma que podía contaminar `execute_models`, faltaban guardas defensivas de monotonicidad e índice (`rc=-8`, `rc=-9`) y no había caché compartida hacia `Rad`.
+   - **Corrección:** Se movió `_preload_lib()` a la importación, se añadieron las guardas ABI y se expuso `district._hipatia_flat_view` para enlace *zero-copy*.
+5. **Esquinas desordenadas y signo del módulo `%` en `View` (`Hito 1.1`):**
+   - **El fallo:** Usar `.vertices` en lugar de `perimeter_polygon.coordinates` habría generado polígonos retorcidos; además, `std::fmod` en C++ difiere en signo de `%` de Python para ángulos negativos, amplificando redondeos en $\tan(\theta_n)$ sobre muros verticales.
+   - **Corrección:** Se leyó el perímetro ordenado y se implementó `py_fmod` + `std::stable_sort` logrando **`0 / 3.231.312` discrepancias**.
+6. **Choque `_Complex` C99 bajo `-std=c++17 -Werror`, OpenBLAS multihilo oculto y 4 sutilezas FP32/FP64 en `Rad` (`Hito 1.2`):**
+   - **El fallo:** OpenBLAS/LAPACKE fallaba en C++17 estricto por `_Complex`; OpenBLAS abría hilos internos en pruebas monohilo; y faltaba replicar cuantización `float` en normales y entradas de Perez, `acos` directo en modo angular y disposición `LAPACK_COL_MAJOR`.
+   - **Corrección:** Se añadieron macros de compatibilidad en [`CMakeLists.txt`](../../cpp/CMakeLists.txt), bloqueo explícito `openblas_set_num_threads(1)` + `OPENBLAS_NUM_THREADS=1` y ordenación `LAPACK_COL_MAJOR`, acertando `19/19` y el balance energético (`< 0,005 MWh`).
+7. **Falsa alarma en un test escrito por la propia IA y riesgo de reordenación IEEE-754 en `Thermal` (`Hito 1.3`):**
+   - **El fallo:** [`test_thermal_sanitize.cpp`](../../cpp/tests/test_thermal_sanitize.cpp) comparaba la temperatura de la iteración `k` con la radiosidad de `k-1` cuando la parada es `0,05 %`; y reordenar sumas `(ea - eb_o) - ed_i` podía cambiar el contador entero de iteraciones al acumular `8.761` pasos.
+   - **Corrección:** Se añadió un segundo pase estricto (`1e-13`) en el test verificando `lw_res = 3,411e-13` y se conservó la parentización IEEE-754 exacta en C++ (`0` diferencias de iteraciones).
+
+---
+
+## Fase 2 (Bloque 2) — Paralelización OpenMP en CPU, Control de Concurrencia y Relevo Casa $\leftrightarrow$ Lab
+
+### 2.1 Incidencias de entorno, hardware y validez experimental
+1. **Separación estricta entre estimaciones `beta` de PC-Casa y mediciones oficiales de PC-Lab:**
+   - **Qué ocurrió:** Las primeras pruebas, CSV y gráficas del Bloque 2 se generaron en **PC-Casa** (`AMD Ryzen 5 3600`, `7,72 GiB` RAM), donde además no cabía `View+Rad xlarge` en memoria (`OOM`).
+   - **Solución:** Para no perder ni contaminar el análisis comparativo entre arquitecturas, se archivaron todos los artefactos de Casa bajo [`benchmarks/results/beta_pc_casa/`](../../benchmarks/results/beta_pc_casa/) con sufijo `_beta_casa` y se renombró el informe preliminar a [`B2_openmp_cpu_beta_pc_casa.md`](B2_openmp_cpu_beta_pc_casa.md). En **PC-Lab** (`15,54 GiB` RAM) se certificó por primera vez la ejecución completa **`View + Rad + Thermal xlarge`** (`9,23 GiB` de RSS pico, **`19/19 [OK]`** tanto `isotropic` como `anisotropic`) y se redactó el nuevo [`B2_openmp_cpu.md`](B2_openmp_cpu.md) oficial.
+2. **Contaminación cruzada de máquinas al calcular $G_{\text{lang}} = T_{\text{Py}} / T_{\text{C++}(1)}$:**
+   - **Qué ocurrió:** `measure_openmp_b2.py` reutilizaba por defecto `b1_view_profile_python.json` y `b1_thermal_profile_python.json` (medidos en `Ryzen 5 3600`), lo que al ejecutar en `i5-14400F` habría mezclado numerador y denominador de CPUs distintas violando el protocolo del Tema 4.
+   - **Solución:** Se exigió comprobación `profile['cpu_model'] == cpu_model`; al diferir en `View` y `Thermal`, el script mide automáticamente `T_Python` local en la misma CPU `i5-14400F` (`1` warm-up + `3` repeticiones).
+3. **Cierres o cortes en benchmarks largos de escala `xlarge` (`Rad` 1T..16T):**
+   - **Qué ocurrió:** Al incluir la escala gigante `xlarge` (`11.328` celdas $\times$ `21.242` parches) con `1` warm-up + `5` repeticiones, una interrupción del chat/sesión cortó la ejecución tras completar Exp 1, Exp 2 y `View xlarge` (`Rad aniso xlarge 1T` requiere más de 1 minuto por repetición).
+   - **Solución:** Se añadió guardado incremental (*checkpointing*) por bloque `(modelo, cielo, tamaño)` en [`benchmarks/measure_openmp_b2.py`](../../benchmarks/measure_openmp_b2.py) junto a la reconstrucción automática de Exp 1 y Exp 2 desde sus CSV, permitiendo reanudar `--only-scaling` sin perder los resultados previos ni repetir experimentos terminados.
+
+### 2.2 Errores técnicos o de diseño de la IA cazados en el Bloque 2
+4. **Corrección humana sobre topología híbrida Intel (`14C/20T` en clúster y `10C/16T` en Lab) frente a la heurística errónea `omp_max / 2` y el enmascaramiento `8×2` de Hyper-V en WSL2:**
+   - **El fallo de la IA:** En PC-Casa la IA estimó inicialmente los núcleos físicos con `omp_max / 2`, asumiendo que `20` hilos en el nodo de laboratorio equivalían a `10` núcleos físicos. El usuario corrigió el error de arquitectura: en CPUs Intel híbridas, **solo los `6` P-cores tienen Hyper-Threading (`12` hilos), mientras que los E-cores no tienen HT (`1` hilo/núcleo)**. Por tanto, un nodo de `20` hilos (`6P + 8E`) tiene **`14` núcleos físicos y `20` hilos lógicos**, y el `i5-14400F` de PC-Lab (`6P + 4E`) tiene **`10` núcleos físicos y `16` hilos lógicos**.
+   - **Hallazgo adicional bajo WSL2:** Al verificar con `lscpu`, `sysfs` y `CPUID 0x1A` en PC-Lab, comprobamos que el hipervisor Hyper-V de WSL2 enmascara la hoja híbrida `0x1A` y virtualiza `16` hilos como `8 cores × 2 threads`.
+   - **Corrección:** Se implementó `detect_physical_cores()` en [`cpp/src/common/omp_utils.h`](../../cpp/src/common/omp_utils.h) y las funciones ABI `hipatia_omp_max_threads()` / `hipatia_detect_physical_cores()` en [`cpp/include/hipatia_flat_types.h`](../../cpp/include/hipatia_flat_types.h): en Linux nativo (clúster) lee los pares únicos `(physical_package_id, core_id)` de `sysfs` (`14` exactos); bajo WSL2 + Intel híbrido deduce `6 + (logical - 12)` (`10` en `i5-14400F`, `14` en `6P+8E`). En `Thermal large`, esto permite que el modo `AUTO` use los `10` núcleos físicos reales (`0,50 s`) en lugar de quedar capado a `8` hilos (`0,60 s`).
+5. **Brecha de control en `check_control.sh` para OpenMP B2 y falsos positivos de `TSAN`/`Helgrind` en `libgomp`:**
+   - **El fallo:** El usuario detectó que [`check_control.sh`](../../check_control.sh) no auditaba nada de la paralelización OpenMP del Bloque 2 (podría desactivarse OpenMP, aparecer una *data race* o degradarse `Thermal base` y el script seguiría dando `6/6 OK`). Al evaluar herramientas automáticas en este equipo con GCC 14 (`libgomp`), verificamos empíricamente que tanto `-fsanitize=thread` (`TSAN`) como `valgrind --tool=helgrind` emiten falsos positivos internos sobre las barreras *futex* de `libgomp` (además de conflicto de mapeo ASLR en WSL2).
+   - **Corrección:** Se amplió [`check_control.sh`](../../check_control.sh) a **7 controles**, incorporando el **Control 5/7 (`B2.1..B2.5`)**: verificación binaria (`ldd`/`nm -D` confirmando `libgomp`, `GOMP_parallel` y `omp_get_max_threads`), auditoría estática (`schedule(static/dynamic/guided)` en `View`, `openblas_set_num_threads(1)` en `Rad`, `spatial_threshold` y prohibición de `#pragma omp` sobre el bucle `step` en `Thermal`), **invarianza `1T vs NT` + repetibilidad exacta bit-a-bit `NT_A == NT_B`** contra carreras de datos (`0.0` exacto en los 3 modelos), control de umbral en `Thermal` (`base` sin degradación y `large` $\ge 1,3\times$) y *speedup* paralelo mínimo sin sobresuscripción (`View >= 2,0×`, `Rad >= 1,8×`, `Thermal >= 1,3×`).
+6. **Contención de barreras en `Thermal` al saturar E-cores + SMT y errores iniciales de API en desarrollo B2:**
+   - **Qué ocurrió:** Al calibrar `Thermal` hasta `16` hilos en `i5-14400F`, usar todos los hilos lógicos (`16T`) en `large` y `xlarge` degradó el tiempo frente a `10T` físicos (`0,78–0,79 s` vs `0,50–0,51 s` en `large`; `1,62–2,88 s` vs `1,14–1,20 s` en `xlarge`) porque las `~29.190` barreras anuales quedan frenadas por los hilos SMT compartidos y los E-cores más lentos. Además, durante el desarrollo inicial en Casa se cazaron y corrigieron errores de compilación/API (`cosine_zenith_patches` $\rightarrow$ `cos_zenith` en `test_view_sanitize.cpp`, llamada a `prepare_cells` sin `create_patches` previo, `len(candidates[i])` leyendo aridad en lugar de `len(candidates[i].cells)`, y `save_rad_outputs=False` $\rightarrow$ `save_global_irradiance=False` en `measure_openmp_b2.py`).
+
+---
+
+## Regla Operativa de Mantenimiento (Bloques 2 $\rightarrow$ 5)
+
+A partir de este hito queda fijado en [`step-by-step-documenter`](../../.agents/skills/step-by-step-documenter/SKILL.md) y en [`06_documentador_paso_a_paso.md`](../../.agents/prompts/06_documentador_paso_a_paso.md) que **este documento se actualiza obligatoriamente** ante cada nuevo hito, cambio de arquitectura o incidencia humana/de IA en los **Bloques 3 (MPI + OpenMP), 4 (GPU RTX 3050) y 5 (Estudio Final y Defensa)**.

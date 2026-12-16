@@ -9,8 +9,8 @@ description: >-
 # HPC Parallelizer (OpenMP, MPI, GPU)
 
 ## Target Cluster Architecture
-- **Lab Evaluation Cluster:** 4 nodes, each with a hybrid Intel CPU (6 P-cores / 12 threads + 8 E-cores = **20 logical threads/node**, 80 total) and **1x NVIDIA RTX 3050** (~9 TFLOPS FP32, throttled **1:64 in FP64**).
-- **Local Dev Workstation:** Intel Core i5-14400F (16 logical threads in WSL2) + NVIDIA RTX 3050 8 GB.
+- **Lab Evaluation Cluster:** 4 nodes, each with a hybrid Intel CPU (6 P-cores with HT / 12 threads + 8 E-cores without HT / 8 threads = **14 physical cores / 20 logical threads per node**, 56 physical cores / 80 logical threads total) and **1x NVIDIA RTX 3050** (~9 TFLOPS FP32, throttled **1:64 in FP64**).
+- **Lab Workstation (`i5-14400F` WSL2):** 6 P-cores with HT (12 threads) + 4 E-cores without HT (4 threads) = **10 physical cores / 16 logical threads** (virtualized as `8x2` by Hyper-V in WSL2; `detect_physical_cores()` handles both native `sysfs` `14C/20T` and WSL2 `10C/16T`) + NVIDIA RTX 3050 8 GB.
 
 ## Block-by-Block Rules
 

@@ -1,7 +1,22 @@
 # B2 — Paralelismo en Memoria Compartida con OpenMP (CPU)
 
 > [!NOTE]
-> Documento vivo del **Bloque 2 (2,50 pts, mín. 1,25)**. Registra la paralelización intra-modelo con OpenMP en C++17 sobre CPU, la calibración empírica de planificadores y umbrales en **PC-Casa** (`AMD Ryzen 5 3600`, `6` núcleos / `12` hilos SMT, WSL2 `7,72 GiB` RAM, `OPENBLAS_NUM_THREADS=1`), la auditoría independiente `19/19` + `ASAN/UBSAN/LSAN` y el estudio bidimensional **Amdahl × Gustafson** (con relevo explícito para validar `View+Rad xlarge` y la topología híbrida `6P+8E = 20 hilos` en **PC-Lab**).
+> Documento oficial del **Bloque 2 (2,50 pts, mín. 1,25)** elaborado íntegramente con mediciones reales en **PC-Lab** (`Intel Core i5-14400F`, `10` núcleos físicos / `16` hilos lógicos, `15,54 GiB` RAM bajo WSL2, `OPENBLAS_NUM_THREADS=1`), cubriendo validación completa `19/19 [OK]` desde `base` hasta **`xlarge`** y estudio bidimensional **Amdahl × Gustafson**. Las pruebas preliminares realizadas en PC-Casa (`AMD Ryzen 5 3600`, `7,72 GiB` RAM) se conservan como referencia complementaria en [`B2_openmp_cpu_beta_pc_casa.md`](B2_openmp_cpu_beta_pc_casa.md) y [`benchmarks/results/beta_pc_casa/`](../../benchmarks/results/beta_pc_casa/).
+
+---
+
+## 0. Topología Híbrida Intel (`P-cores + E-cores`) y Detección de Núcleos Físicos
+
+Las CPUs Intel modernas de 12ª–14ª generación emplean una **arquitectura híbrida asimétrica** donde **únicamente los P-cores disponen de *Hyper-Threading* (2 hilos/núcleo), mientras que los E-cores carecen de SMT (1 hilo/núcleo)**:
+
+| Entorno | Composición Física Real | Núcleos Físicos | Hilos Lógicos | Visibilidad bajo WSL2 / Linux Nativo |
+| :--- | :--- | :---: | :---: | :--- |
+| **PC-Lab (`Intel Core i5-14400F`)** | `6` P-cores × `2` hilos (`12` hilos) + `4` E-cores × `1` hilo (`4` hilos) | **`10`** | **`16`** | Hyper-V en WSL2 enmascara `CPUID 0x1A` y virtualiza `sysfs` como `8 cores × 2 threads = 16`. |
+| **Nodo Clúster Lab (Evaluación)** | `6` P-cores × `2` hilos (`12` hilos) + `8` E-cores × `1` hilo (`8` hilos) | **`14`** | **`20`** | Linux nativo expone `14` pares `(package_id, core_id)` reales en `sysfs`; `4` nodos = `56` físicos / `80` lógicos. |
+
+Para evitar la heurística simplista `omp_max / 2` (que infravaloraría el clúster `20T` a `10` núcleos en lugar de `14` y el `i5-14400F` a `8` en lugar de `10`), [`cpp/src/common/omp_utils.h`](../../cpp/src/common/omp_utils.h) implementa `detect_physical_cores()` (expuesto también vía ABI en [`cpp/include/hipatia_flat_types.h`](../../cpp/include/hipatia_flat_types.h) con `hipatia_omp_max_threads()` y `hipatia_detect_physical_cores()`):
+1. **En Linux nativo (clúster):** lee los pares únicos `(physical_package_id, core_id)` de `/sys/devices/system/cpu/cpu*/topology/` (`14` exactos en `6P+8E`, `6` en `Ryzen 5 3600`).
+2. **Bajo hipervisor WSL2 con Intel híbrido (`sysfs_cores * 2 == hw_threads`):** reconstruye `6 + (logical - 12)` en `i5` híbrido (`16` $\rightarrow$ **`10`**; `20` $\rightarrow$ **`14`**) y `8 + (logical - 16)` en `i7`/`i9`.
 
 ---
 
@@ -9,189 +24,190 @@
 
 ### 1.1 `Hipatia View`: Bloques Deterministas en `obstacles` y Planificación Dinámica en `ray_tracing`
 
-La interfaz C [`cpp/include/hipatia_view.h`](../../cpp/include/hipatia_view.h) expone `num_threads`, `omp_schedule` (`HipatiaOmpSchedule` en [`cpp/include/hipatia_flat_types.h`](../../cpp/include/hipatia_flat_types.h)) y `omp_chunk_size`, además de cronometrar internamente 4 subetapas (`patches_prepare_time_seconds`, `obstacles_time_seconds`, `ray_tracing_time_seconds`, `view_factors_weights_time_seconds`). La paralelización de [`cpp/src/view/hipatia_view.cpp`](../../cpp/src/view/hipatia_view.cpp) cubre las 4 fases:
+La interfaz C [`cpp/include/hipatia_view.h`](../../cpp/include/hipatia_view.h) expone `num_threads`, `omp_schedule` (`HipatiaOmpSchedule` en [`cpp/include/hipatia_flat_types.h`](../../cpp/include/hipatia_flat_types.h)) y `omp_chunk_size`, además de cronometrar 4 subetapas internas (`patches_prepare_time_seconds`, `obstacles_time_seconds`, `ray_tracing_time_seconds`, `view_factors_weights_time_seconds`). La paralelización en [`cpp/src/view/hipatia_view.cpp`](../../cpp/src/view/hipatia_view.cpp) cubre las 4 fases:
 
-1. **Preparación de parches y celdas (`prepare_cells`) + *first-touch* paralelo:** Cálculo paralelo de normales, áreas, *azimuth*, *zenith* y máscaras `is_shared_wall` por celda, seguido de una inicialización paralela con `schedule(static)` de las matrices densas $N \times P$ (`transmissivity_patches` y `viewed_labels`) para fijar las páginas físicas en memoria (*first-touch* NUMA/caché).
-2. **Pre-cálculo de obstáculos (`obstacles_precalculation`) en bloques ordenados `32×32`:** En lugar de usar secciones críticas sobre un único vector de candidatos, se parte el espacio `(orig_idx, obs_idx)` en bloques de `32` celdas (`kOrigBlockSize = 32`, `kObsBlockSize = 32`). Cada hilo procesa independientemente una fila `orig_idx`, recorre los bloques de obstáculos secuencialmente filtrando los 7 criterios geométricos y emite `candidates[orig_idx]` con `obs_idx` **estrictamente creciente** (idéntico al orden secuencial exigido por `F2.6` y los desempates en `ray_tracing`).
-3. **Trazado de rayos (`ray_tracing`) con planificación configurable:** Los bucles por celda se ejecutan sin estado mutable compartido entre filas (cada celda escribe exclusivamente su fila `i * P + p`). El valor por defecto en producción es `schedule(dynamic, 16)` (`kDefaultRtChunk = 16`).
-4. **Factores de vista y pesos de cielo (`view_factors` + `weights_sky_patches`):** Puesta a cero previa paralela fila a fila y cálculo paralelo independiente de `vf_row[0..N+1]` y `weights_sky_patches[i]`.
+1. **Preparación de parches y celdas (`prepare_cells`) + *first-touch* paralelo:** Cálculo paralelo de normales, áreas, acimutes y máscaras `is_shared_wall` por celda, seguido de inicialización paralela con `schedule(static)` de las matrices densas $N \times P$ (`transmissivity_patches`, `viewed_labels`).
+2. **Pre-cálculo de obstáculos (`obstacles_precalculation`) en bloques ordenados `32×32`:** Se divide el espacio `(orig_idx, obs_idx)` en bloques `32×32` (`kOrigBlockSize = 32`, `kObsBlockSize = 32`). Cada hilo procesa independientemente una fila `orig_idx`, recorre los bloques de obstáculos secuencialmente filtrando los 7 criterios geométricos y emite `candidates[orig_idx]` con `obs_idx` **estrictamente creciente** (idéntico al orden secuencial exigido por `F2.6` y los desempates de `ray_tracing`).
+3. **Trazado de rayos (`ray_tracing`) con planificación configurable:** Cada celda escribe exclusivamente en su fila `i * P + p`. Por defecto en producción se fija **`schedule(dynamic, 16)`** (`kDefaultRtChunk = 16`).
+4. **Factores de vista y pesos de cielo (`view_factors` + `weights_sky_patches`):** Puesta a cero paralela y cálculo paralelo independiente fila a fila.
 
 #### Medición real del desequilibrio de carga en `ray_tracing` (`b2_openmp_cpu_results.json`)
-
-El análisis por celda sobre la geometría urbana (`exp1_view_schedules.imbalance_stats` en [`b2_openmp_cpu_results.json`](../../benchmarks/results/b2_openmp_cpu_results.json)) confirma un fuerte desequilibrio estructural:
 
 | Escala | Celdas ($N$) | `shared_wall_cells` (omisión instantánea) | Celdas con `0` candidatos | Mediana candidatos | Media candidatos | `p90` / `p99` | Máximo candidatos | Coeficiente de Gini |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `base` | 1.416 | 48 (`3,39 %`) | 254 (`17,94 %`) | 32,0 | 42,02 | 98,0 / 138,0 | 164 | **0,5041** |
 | `medium` | 2.832 | 96 (`3,39 %`) | 502 (`17,73 %`) | 62,0 | 82,48 | 192,0 / 272,7 | 319 | **0,5024** |
 
-Casi un **18 %** de las celdas no tienen ningún obstáculo candidato (mientras el percentil 99 supera `4,3×` la mediana) y además los índices contiguos corresponden a celdas de la misma superficie urbana (patios o fachadas agrupadas).
+Casi el **18 %** de las celdas no tiene ningún candidato (mientras el percentil 99 supera `4,3×` la mediana) y las filas contiguas corresponden a celdas de una misma fachada o patio, lo que provoca severos desequilibrios en asignaciones estáticas por bloques que se agravan al repartir trabajo entre P-cores rápidos y E-cores más lentos.
 
-#### Comparativa empírica de 11 planificadores OpenMP (`1` warm-up + `5` repeticiones)
+#### Comparativa empírica de 11 planificadores OpenMP en `i5-14400F` (`1` *warm-up* + `5` repeticiones, `b2_view_schedule_raw.csv`)
 
-| Planificador OpenMP | `base` `6T` `ray_tracing` (s) | `base` `6T` $S_{\text{RT}}$ | `base` `12T` `ray_tracing` (s) | `base` `12T` $S_{\text{RT}}$ | `medium` `6T` `ray_tracing` (s) | `medium` `6T` $S_{\text{RT}}$ | `medium` `12T` `ray_tracing` (s) | `medium` `12T` $S_{\text{RT}}$ | `medium` `12T` `T_PROC` (s) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| *Secuencial `1T`* | *0,030378* | *1,00×* | *0,030378* | *1,00×* | *0,152864* | *1,00×* | *0,152864* | *1,00×* | *0,423957* |
-| `static` (bloque) | 0,007657 | 3,97× | 0,006673 | 4,55× | 0,035391 | 4,32× | 0,029330 | 5,21× | 0,089046 |
-| `static,1` | 0,006744 | 4,50× | 0,006641 | 4,57× | 0,029709 | 5,15× | 0,018573 | 8,23× | 0,074573 |
-| `static,16` | 0,007874 | 3,86× | 0,006886 | 4,41× | 0,031561 | 4,84× | 0,022359 | 6,84× | 0,078471 |
-| `dynamic,1` | 0,005929 | 5,12× | 0,004741 | 6,41× | 0,028506 | 5,36× | 0,017153 | 8,91× | 0,071814 |
-| `dynamic,4` | 0,005747 | 5,29× | 0,004767 | 6,37× | 0,028805 | 5,31× | **0,016970** | **9,01×** | 0,072640 |
-| `dynamic,8` | 0,006088 | 4,99× | 0,005138 | 5,91× | 0,033790 | 4,52× | 0,017271 | 8,85× | **0,071659** |
-| **`dynamic,16`** *(defecto)* | **0,005711** | **5,32×** | 0,004632 | 6,56× | 0,029176 | 5,24× | 0,017593 | **8,69×** | 0,073352 |
-| `dynamic,32` | 0,005750 | 5,28× | **0,003776** | **8,04×** | 0,028932 | 5,28× | 0,017942 | 8,52× | 0,072161 |
-| `dynamic,64` | 0,006318 | 4,81× | 0,003921 | 7,75× | 0,029356 | 5,21× | 0,018618 | 8,21× | 0,074079 |
-| `guided,1` | 0,006939 | 4,38× | 0,004974 | 6,11× | 0,036817 | 4,15× | 0,023115 | 6,61× | 0,077894 |
-| `guided,8` | 0,008094 | 3,75× | 0,004813 | 6,31× | 0,035226 | 4,34× | 0,022758 | 6,72× | 0,077416 |
+| Planificador OpenMP | `base` `6T` `ray_tracing` (s) | `base` `6T` $S_{\text{RT}}$ | `base` `10T` `ray_tracing` (s) | `base` `10T` $S_{\text{RT}}$ | `base` `16T` `ray_tracing` (s) | `base` `16T` $S_{\text{RT}}$ | `medium` `6T` `ray_tracing` (s) | `medium` `6T` $S_{\text{RT}}$ | `medium` `10T` `ray_tracing` (s) | `medium` `10T` $S_{\text{RT}}$ | `medium` `16T` `ray_tracing` (s) | `medium` `16T` $S_{\text{RT}}$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| *Secuencial `1T`* | *0,022385* | *1,00×* | *0,022385* | *1,00×* | *0,022385* | *1,00×* | *0,114570* | *1,00×* | *0,114570* | *1,00×* | *0,114570* | *1,00×* |
+| `static` (bloque) | 0,005871 | 3,81× | 0,005013 | 4,47× | 0,004179 | 5,36× | 0,028100 | 4,08× | 0,023528 | 4,87× | 0,022269 | 5,14× |
+| `static,1` | 0,005202 | 4,30× | 0,004436 | 5,05× | 0,003182 | 7,03× | 0,022562 | 5,08× | 0,018578 | 6,17× | 0,014484 | 7,91× |
+| `static,16` | 0,005447 | 4,11× | 0,004690 | 4,77× | 0,003917 | 5,71× | 0,024030 | 4,77× | 0,024257 | 4,72× | 0,016168 | 7,09× |
+| `dynamic,1` | 0,004609 | 4,86× | 0,003299 | 6,79× | **0,002517** | **8,89×** | 0,022647 | 5,06× | **0,016393** | **6,99×** | 0,011931 | 9,60× |
+| `dynamic,4` | 0,004482 | 4,99× | 0,003320 | 6,74× | 0,002652 | 8,44× | 0,022983 | 4,99× | 0,016395 | **6,99×** | **0,011896** | **9,63×** |
+| `dynamic,8` | **0,004435** | **5,05×** | **0,003280** | **6,82×** | 0,002518 | **8,89×** | 0,022223 | 5,16× | 0,016610 | 6,90× | 0,011946 | 9,59× |
+| **`dynamic,16`** *(defecto)* | 0,004439 | 5,04× | 0,003312 | 6,76× | 0,002709 | 8,26× | 0,022391 | 5,12× | 0,016417 | 6,98× | 0,011965 | **9,58×** |
+| `dynamic,32` | 0,004582 | 4,89× | 0,003725 | 6,01× | 0,002935 | 7,63× | **0,022181** | **5,17×** | 0,017143 | 6,68× | 0,013145 | 8,72× |
+| `dynamic,64` | 0,004761 | 4,70× | 0,004000 | 5,60× | 0,003130 | 7,15× | 0,022866 | 5,01× | 0,017385 | 6,59× | 0,013926 | 8,23× |
+| `guided,1` | 0,005610 | 3,99× | 0,003980 | 5,62× | 0,003521 | 6,36× | 0,026688 | 4,29× | 0,023863 | 4,80× | 0,016235 | 7,06× |
+| `guided,8` | 0,005653 | 3,96× | 0,004140 | 5,41× | 0,003988 | 5,61× | 0,026953 | 4,25× | 0,022269 | 5,14× | 0,018838 | 6,08× |
 
-**Conclusión de planificación:** En `medium 12T`, `schedule(static)` por bloques contiguos queda limitado a **`5,21×`** (`0,029330 s`) por acumular superficies de alta densidad de candidatos en pocos hilos; `guided` (`6,61–6,72×`) entrega los bloques iniciales demasiado grandes a los primeros hilos; `static,1` mitiga la homogeneidad espacial (`8,23×`), pero no tolera asimetría entre núcleos (como la CPU híbrida **6P+8E** de PC-Lab). Los planificadores **`dynamic` (`chunk` `4..16`)** alcanzan **`8,69–9,01×`** en `ray_tracing` y recortan `T_PROC` total de `0,4240 s` a `0,0717–0,0734 s` (`5,78–5,92×`). Se fija **`schedule(dynamic, 16)`** como defecto equilibrado por amortizar la cola atómica manteniendo grano adaptativo para P-cores/E-cores.
+**Análisis sobre CPU híbrida (`6P+4E` / `6P+8E`):** En `medium 16T`, `schedule(static)` por bloques contiguos queda atrapado en **`5,14×`** (`0,02227 s`), y `guided` en **`6,08–7,06×`** porque sus bloques iniciales grandes dejan retrasados a los hilos en E-cores al final del bucle. Inclusivo `static,1` (`7,91×`) asigna igual número de filas a cada P-core que a cada E-core, haciendo esperar al conjunto al ritmo del E-core más lento. En cambio, **`schedule(dynamic, 4..16)`** alcanza **`9,58–9,63×`** en `medium 16T` (y **`8,26–8,89×`** en `base 16T`), manteniendo a los P-cores consumiendo más lotes de trabajo que los E-cores. Además, al observar `T_PROC` global en `base 16T`, **`dynamic,16`** logra el mejor tiempo absoluto (**`0,011297 s`, `5,13×`**) frente a `dynamic,1` (`0,015657 s`, penalizado por contención de cola atómica en lotes pequeños), consolidándose como configuración óptima por defecto.
 
-![Comparativa de planificadores OpenMP en Hipatia View](../../benchmarks/results/plots/b2_view_schedules_boxplot.png)
-
----
-
-### 1.2 `Hipatia Rad`: Paralelismo OpenMP Coordinado con OpenBLAS Sin Sobresuscripción
-
-En [`cpp/src/rad/hipatia_rad.cpp`](../../cpp/src/rad/hipatia_rad.cpp) y [`cpp/include/hipatia_rad.h`](../../cpp/include/hipatia_rad.h) se paralelizan las 5 etapas manteniendo el control estricto de los hilos internos de OpenBLAS:
-
-- **Control explícito de hilos OpenBLAS (`OPENBLAS_NUM_THREADS=1`):** Se fuerza `openblas_set_num_threads(1)` al inicio de `hipatia_rad_run` para evitar que cada hilo OpenMP dispare internamente otros $N$ hilos BLAS ($N^2$ hilos totales / sobresuscripción). Únicamente durante la factorización LU densa aislada `LAPACKE_dgetrf` en la matriz $N \times N$ de `reflected_irradiance` cuando `n >= 1024` y `n_threads > 1` se habilita temporalmente `openblas_set_num_threads(n_threads)` (restaurando `1` inmediatamente después).
-- **`beam_irradiance` (`1.2.1`):** *First-touch* paralelo por celda en todos los búferes de salida (`beam_irradiance`, `diffuse_irradiance`, `reflected_irradiance`, `global_irradiance`, `unoccluded_*`, `surf_unoccluded_reflected`) y cálculo paralelo en filas `[0..N)`. En modo `AVERAGE`, las horas activas se evalúan con independencia por celda.
-- **`diffuse_irradiance` Isótropo y Anisótropo Perez:**
-  - En modo `isotropic`, una única pasada paralela por celda funde la reducción de visibilidad de cielo y la escala horaria por `diffuse_horiz[t]`.
-  - En modo `anisotropic-perez`, cada hilo mantiene su máscara local `patch_need_occ[P]` (evitando escrituras atómicas sobre parches visibles), la síntesis solar de coeficientes de Perez es paralela, la acumulación del factor de normalización `norm_sum` (para `l_scaled`) se realiza por buffers privados de hilo combinados **en orden estricto de identificador `tid`** (`0..n_threads-1`) para garantizar determinismo numérico y replicar el `rtol`/`atol` oficial, y el producto matricial `(N × P) · (P × K_act)` se particiona con `schedule(dynamic, 1)` sobre bloques de **`64` celdas** invocando cada hilo a `cblas_dgemm` monohilo (`1T`).
-- **`reflected_irradiance`:** Ensamblaje paralelo de $A_{\text{col}} = (I - \text{diag}(\rho) \cdot \text{VF})$ y conversión de `B`, factorización LU única $O(N^3)$, partición paralela en bloques de columnas de $K_{\text{act}}$ RHS (`LAPACKE_dgetrs` 1T por hilo) y producto final por franjas de filas de `VF` con `cblas_dgemm` monohilo (`1T`).
-- **`epilogue` Fusionado:** Suma de `global_irradiance`, métricas mensuales/anuales por celda en paralelo y acumulación del balance energético horario (`eb_abs`, `eb_sky`, `eb_sink`, `eb_lost`) en vectores locales por hilo reducidos finalmente en orden determinista de `tid`.
+![Comparativa de planificadores OpenMP en Hipatia View (PC-Lab)](../../benchmarks/results/plots/b2_view_schedules_boxplot.png)
 
 ---
 
-### 1.3 `Hipatia Thermal`: Dependencia Temporal de 100 h, Equipo Persistente y Punto de Cruce Espacial
+### 1.2 `Hipatia Rad`: Coordinación `OpenMP + OpenBLAS 1T` Sin Sobresuscripción
+
+En [`cpp/src/rad/hipatia_rad.cpp`](../../cpp/src/rad/hipatia_rad.cpp) y [`cpp/include/hipatia_rad.h`](../../cpp/include/hipatia_rad.h) se paralelizan las 5 etapas evitando el conflicto multihilo con OpenBLAS:
+
+- **Control explícito anti-sobresuscripción (`OPENBLAS_NUM_THREADS=1`):** Se fuerza `openblas_set_num_threads(1)` al entrar en `hipatia_rad_run`. Solo en la factorización LU densa aislada `LAPACKE_dgetrf` ($N \times N$) cuando `n >= 1024` y `n_threads > 1` se habilita temporalmente `openblas_set_num_threads(n_threads)` (restaurando `1` inmediatamente antes de entrar en la región paralela de resolución).
+- **`beam_irradiance`:** *First-touch* paralelo y cálculo por filas `[0..N)`.
+- **`diffuse_irradiance` (Isótropo y Anisótropo Perez):** En modo Perez, cada hilo usa su máscara local `patch_need_occ[P]`, el cómputo de luminancias de Perez es paralelo, la acumulación de `norm_sum` se realiza en acumuladores privados combinados **en orden estricto de `tid`** (`0..n_threads-1`) para determinismo total, y el producto $(N \times P) \cdot (P \times K_{\text{act}})$ se reparte con `schedule(dynamic, 1)` por bloques de `64` celdas ejecutando `cblas_dgemm` monohilo (`1T`).
+- **`reflected_irradiance` y `epilogue` fusionado:** Ensamblaje paralelo de $A_{\text{col}}$, LU única $O(N^3)$, resolución multi-RHS paralela por bloques de columnas (`LAPACKE_dgetrs` 1T) + multiplicación paralela de filas `VF` (`cblas_dgemm` 1T), y reducción determinista del balance energético por `tid`.
+
+---
+
+### 1.3 `Hipatia Thermal`: Dependencia de 100 h, Equipo Persistente y Cruce Espacial
 
 #### Por qué está prohibido paralelizar el eje temporal (`0..8760`)
-En cada paso horario `step = 0..8760`, la convolución conductiva CTF acumula `h = min(step, n_roots)` estados previos (`n_roots = 19` sobre historial de hasta `n_coeff = 100 h`) de `(Ts_i, Ts_o, qs_i, qs_o)`, y el predictor inicial del punto fijo depende de $2 T_{\text{step}-1} - T_{\text{step}-2}$. Esta dependencia *loop-carried* obliga a que todo el paralelismo OpenMP sea **exclusivamente espacial** (sobre las $N_{\text{th}}$ celdas en cada paso e iteración).
+En cada paso horario `step = 0..8760`, la convolución CTF acumula `h = min(step, n_roots)` estados previos (`n_roots = 19`, historial `n_coeff = 100 h`) y el predictor de arranque del punto fijo usa $2 T_{\text{step}-1} - T_{\text{step}-2}$. Esta dependencia *loop-carried* prohíbe paralelizar el eje temporal, restringiendo OpenMP exclusivamente al **eje espacial $N_{\text{th}}$**.
 
-#### Diseño de bajo overhead: equipo persistente y reducción de barreras por componentes conexas
-En [`cpp/src/thermal/hipatia_thermal.cpp`](../../cpp/src/thermal/hipatia_thermal.cpp) se implementan cuatro optimizaciones para amortizar las `~29.190` iteraciones anuales de punto fijo:
+#### Diseño de mínima sincronización
+En [`cpp/src/thermal/hipatia_thermal.cpp`](../../cpp/src/thermal/hipatia_thermal.cpp):
+1. **Equipo `#pragma omp parallel` persistente anual:** Un único equipo para los `8.761` pasos, suprimiendo ~`30.000` aperturas/cierres de regiones paralelas.
+2. **Doble búfer `alignas(64)` libre de *false sharing*:** Banderas por hilo `ThermalThreadFlags` (`sizeof == 64`) alternadas por bit de paridad (`sync_gen ^= 1`).
+3. **Partición cerrada por componentes conexas BFS (`all_slices_closed`):** Cuando todos los rangos `[jb, je)` quedan alineados con fronteras de componentes conexas de la matriz térmica `FF`, cada hilo resuelve el sistema lineal `FF` localmente sin barreras intermedias, bajando de **3 a 1 barrera por iteración** (`~29.190` barreras anuales totales).
+4. **Control `std::isfinite` en registros** sin barrido final adicional.
 
-1. **Equipo `#pragma omp parallel` persistente anual:** Un único equipo de hilos vive durante los `8.761` pasos completos (`0..8760`), eliminando ~`30.000` aperturas/cierres `#pragma omp parallel for`.
-2. **Sincronización libre de *false sharing* en doble búfer (`alignas(64)`):** Las banderas de convergencia por hilo `ThermalThreadFlags` (`sizeof == 64` verificado por `static_assert`) se duplican en `2 * n_thr` ranuras alternadas por bit de paridad (`sync_gen ^= 1`), evitando colisiones entre iteraciones consecutivas con **1 sola barrera** de lectura/reducción en la fase de convergencia.
-3. **Partición alineada a componentes conexas (`all_slices_closed`):** La descomposición BFS de la matriz de factores de vista `FF` permite alinear los rangos `[jb, je)` de los hilos con fronteras de componentes conexas de onda larga cuando es posible. Cuando todos los bloques asignados están cerrados (`all_slices_closed == true`), cada hilo resuelve el sistema lineal `FF` localmente sobre sus propias celdas sin barrera previa ni posterior, bajando de **3 barreras/iteración a solo 1 barrera/iteración**.
-4. **Verificación `std::isfinite` en registros:** Sustituye el barrido monohilo final sobre todo el tensor anual de salida, integrando el control en caché L1/registros tras converger cada paso.
+#### Experimento 2: Cruce espacial (`N_th = 61..3.050`) en `i5-14400F` (`b2_thermal_crossover_raw.csv`)
 
-#### Experimento 2: Cruce espacial (`N_th = 61..3.050`) y hallazgo de contención SMT
+Con `spatial_threshold = 1` forzado para `1T..16T`, se midió exactamente a partir de qué tamaño espacial el paralelismo supera el coste de las barreras anuales, además del comportamiento con `spatial_threshold = 0` (`num_threads=16` explícito en Exp 2 frente a `num_threads=0` en producción `Exp 3`):
 
-En el experimento de cruce espacial (`b2_thermal_crossover_raw.csv`, `spatial_threshold = 1` forzado para `1T..12T`), una celda `base` ($N_{\text{th}} = 61$) tarda apenas `0,0947 s` anuales en `1T` (~`3,2 µs`/iteración): paralelizarla cuesta más en barreras OpenMP que el cálculo ahorrado. El punto de cruce empírico (`S_N > 1,0`) aparece entre `N_th = 122` (`4T` alcanza `1,07×`) y `N_th = 244–305` para `6T` (`1,26–1,40×`), fijándose **`kDefaultThermalSpatialThreshold = 256`**.
+| Escala ($N_{\text{th}}$) | `1T` `T_PROC` (s) | `2T` ($S_2$) | `4T` ($S_4$) | `6T` ($S_6$) | `8T` ($S_8$) | **`10T` físicos ($S_{10}$)** | `12T` ($S_{12}$) | `14T` ($S_{14}$) | `16T` ($S_{16}$) | **Producción `AUTO` (`num_threads=0`, Exp 3 iso/aniso)** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `base` (`61`, 1×) | 0,0541 | 0,0817 (`0,66×`) | 0,1141 (`0,47×`) | 0,1386 (`0,39×`) | 0,1499 (`0,36×`) | 0,1722 (`0,31×`) | 0,1914 (`0,28×`) | 0,2048 (`0,26×`) | 0,2501 (`0,22×`) | **`0,0553 s (0,96×)` / `0,0533 s (1,00×)`** *(1T)* |
+| `2x` (`122`) | 0,1091 | 0,1121 (`0,97×`) | 0,1448 (`0,75×`) | 0,1753 (`0,62×`) | 0,1826 (`0,60×`) | 0,2081 (`0,52×`) | 0,2121 (`0,51×`) | 0,2113 (`0,52×`) | 0,2510 (`0,43×`) | — |
+| `3x` (`183`) | 0,1621 | 0,1522 (`1,06×`) | 0,1602 (`1,01×`) | 0,1892 (`0,86×`) | 0,2126 (`0,76×`) | 0,1980 (`0,82×`) | 0,2233 (`0,73×`) | 0,2491 (`0,65×`) | 0,2983 (`0,54×`) | — |
+| `4x` (`244`) | 0,2165 | 0,1735 (`1,25×`) | 0,1723 (`1,26×`) | 0,1924 (`1,12×`) | 0,2213 (`0,98×`) | 0,2270 (`0,95×`) | 0,2325 (`0,93×`) | 0,2482 (`0,87×`) | 0,3062 (`0,71×`) | — |
+| `medium` (`305`, 5×) | 0,2771 | 0,2263 (`1,22×`) | **0,2193 (`1,26×`)** | 0,2313 (`1,20×`) | 0,2564 (`1,08×`) | 0,2606 (`1,06×`) | 0,2668 (`1,04×`) | 0,2863 (`0,97×`) | 0,3453 (`0,80×`) | **`0,2009 s (1,45×)` / `0,2260 s (1,23×)`** *(4T)* |
+| `large` (`1.220`, 20×) | 1,2119 | 0,7788 (`1,56×`) | 0,5190 (`2,34×`) | 0,5133 (`2,36×`) | 0,5224 (`2,32×`) | **0,5126 (`2,36×`)** | 0,5288 (`2,29×`) | 0,5655 (`2,14×`) | 0,7921 (`1,53×`) | **`0,4992 s (2,61×)` / `0,5014 s (2,65×)`** *(10T)* |
+| `xlarge` (`3.050`, 50×) | 3,1822 | 1,9616 (`1,62×`) | 1,3149 (`2,42×`) | **1,1867 (`2,68×`)** | 1,2532 (`2,54×`) | 1,2044 (`2,64×`) | 1,2069 (`2,64×`) | 1,3366 (`2,38×`) | 1,6208 (`1,96×`) | **`1,1864 s (2,63×)` / `1,1471 s (2,73×)`** *(10T)* |
 
-| Escala ($N_{\text{th}}$) | `1T` `T_PROC` (s) | `2T` forzado ($S_2$) | `4T` forzado ($S_4$) | `6T` forzado ($S_6$) | `8T` forzado ($S_8$) | `12T` forzado ($S_{12}$) | `AUTO` Exp 2 naive `12T` (`S`) | **`AUTO` final con cap SMT (`Exp 3 iso`)** |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `base` (`61`, 1×) | 0,0947 | 0,0920 (`1,03×`) | 0,1941 (`0,49×`) | 0,2482 (`0,38×`) | 0,2990 (`0,32×`) | 0,4464 (`0,21×`) | 0,0951 (`1,00×`) | **0,0941 (`1,00×`, 1T)** |
-| `2x` (`122`) | 0,1870 | 0,1264 (`1,48×`) | 0,1753 (`1,07×`) | 0,2314 (`0,81×`) | 0,2712 (`0,69×`) | 0,3760 (`0,50×`) | 0,1898 (`0,99×`) | — |
-| `3x` (`183`) | 0,2794 | 0,2042 (`1,37×`) | 0,2131 (`1,31×`) | 0,2708 (`1,03×`) | 0,2919 (`0,96×`) | 0,4377 (`0,64×`) | 0,2829 (`0,99×`) | — |
-| `4x` (`244`) | 0,3743 | 0,2409 (`1,55×`) | 0,2299 (`1,63×`) | 0,2977 (`1,26×`) | 0,3026 (`1,24×`) | 0,3976 (`0,94×`) | 0,3780 (`0,99×`) | — |
-| `medium` (`305`, 5×) | 0,4783 | 0,3139 (`1,52×`) | **0,3110 (`1,54×`)** | 0,3405 (`1,40×`) | 0,3497 (`1,37×`) | 0,4455 (`1,07×`) | 0,5668 (`0,84×`) | **0,3298 (`1,47×`, 4T)** |
-| `large` (`1.220`, 20×) | 1,9678 | 1,1432 (`1,72×`) | 0,9885 (`1,99×`) | 0,9233 (`2,13×`) | **0,8941 (`2,20×`)** | 1,6554 (`1,19×`) | 1,2085 (`1,63×`) | **0,9068 (`2,16×`, 6T)** |
-| `xlarge` (`3.050`, 50×) | 5,2328 | 3,0243 (`1,73×`) | 2,0590 (`2,54×`) | **1,8634 (`2,81×`)** | 2,1724 (`2,41×`) | 3,1309 (`1,67×`) | 3,8382 (`1,36×`) | **2,1119 (`2,39×`, 6T)** |
+**Interpretación técnica:**
+- En `base` (`61` celdas), `1T` tarda apenas `0,054 s` (~`1,85 µs`/iteración): paralelizarla a `16T` hunde el rendimiento a **`0,22×`** (`0,250 s`, `4,6×` más lento). El cruce empírico (`S_N > 1,0`) aparece entre `183` (`2T: 1,06×`) y `244` (`4T: 1,26×`, `6T: 1,12×`), validando **`kDefaultThermalSpatialThreshold = 256`**.
+- En `medium`..`xlarge`, al saturar los `16` hilos lógicos (`14T–16T`), los hilos SMT compartidos y los E-cores más lentos retrasan las barreras globales `Convergence` (`16T` cae a `0,80×` en `medium`, `1,53×` en `large` y `1,33–2,09×` en `xlarge`). Por ello, el modo automático de producción (`num_threads == 0`) aplica `min(n_cells / 64, detect_physical_cores())` (`4T` en `medium`, `10T` en `large`/`xlarge` en `i5-14400F`, y hasta `14T` en nodos `6P+8E` del clúster), logrando **`2,61–2,65×` en `large` y `2,63–2,73×` en `xlarge`** sin intervención manual. *(Nota: en la gráfica siguiente, la línea negra de Exp 2 representa `spatial_threshold = 0` pasando explícitamente `num_threads = 16`, por lo que en `N_th = 305` coincide con `16T`, mientras que en producción `num_threads = 0` limita a `4T` logrando `1,23–1,45×`).*
 
-**Diagnóstico de saturación de barreras bajo SMT y ajuste en producción (`num_threads == 0`):** En el Ryzen 5 3600 (`6` núcleos físicos / `12` hilos SMT), la versión inicial de producción lanzaba los `12` hilos lógicos (`AUTO` Exp 2 naive `12T`), degradando `medium` a `0,84×` y `xlarge` a `1,36×` por contención de las ~`29.190` barreras anuales entre pares SMT (observable en el panel derecho de desglose: en `Thermal xlarge`, `Convergence` crece de `0,476 s` en `1T` a `0,763 s` en `6T` y se dispara a `1,886–2,049 s` en `12T`). Tras detectar esto en el Experimento 2, se calibró `hipatia_thermal_run` cuando `num_threads == 0`: aplica un tope por granularidad espacial (`n_cells / 64`, `kMinThermalCellsPerThreadAuto = 64`) y, si `OMP_NUM_THREADS` no está definido y `omp_max >= 8`, limita los hilos automáticos a los núcleos físicos aproximados `max(4, omp_max / 2)` (`4T` en `medium`, `6T` en `large`/`xlarge`), recuperando **`1,47×` en `medium`, `2,16×` en `large` y `2,39×` en `xlarge`** automáticamente sin penalizar los barridos explícitos `in->num_threads >= 1`.
-
-![Cruce Espacial Térmico y Escalabilidad de Gustafson](../../benchmarks/results/plots/b2_thermal_crossover_gustafson.png)
+![Cruce Espacial Térmico y Escalabilidad de Gustafson (PC-Lab)](../../benchmarks/results/plots/b2_thermal_crossover_gustafson.png)
 
 ---
 
 ## 2. Justificación Formal de Rediseños Algorítmicos y de Concurrencia
 
-1. **Pre-cálculo por bloques deterministas `32×32` + `schedule(dynamic, 16)` en `Hipatia View`:**
-   - **Qué cambia respecto a la versión secuencial / estándar:** Sustituye la distribución por defecto `schedule(static)` en `ray_tracing` por `schedule(dynamic, 16)` y particiona `obstacles_precalculation` en bloques ordenados `32×32` por fila origen sin bloqueos compartidos.
-   - **Equivalencia numérica e impacto en `19/19`:** El orden estricto creciente de `obs_idx` por celda queda invariante frente al bucle secuencial; las salidas `transmissivity_patches` y `view_factors` conservan paridad bit-a-bit `1T == 4T` (`max_abs = 0,0` en `test_view_sanitize` para `static`, `dynamic` y `guided`).
-   - **Ganancia:** Acelera `ray_tracing` en `medium 12T` de `5,21×` (`static`, `0,0293 s`) a **`8,69×`** (`dynamic,16`, `0,0176 s`) y `T_PROC` global de `View large` alcanza **`5,87×`** (`1,8700 s` $\rightarrow$ `0,3185 s`).
-
-2. **Coordinación `OpenMP + OpenBLAS 1T` y reducciones ordenadas por `tid` en `Hipatia Rad`:**
-   - **Qué cambia:** Desactiva el multihilo interno de OpenBLAS dentro de regiones paralelas OpenMP (`openblas_set_num_threads(1)`), reduce las sumas críticas (`norm_sum` de Perez y el balance energético horario del epílogo) en acumuladores privados combinados por `tid` creciente y particiona el gemm de Perez en bloques dinámicos de `64` celdas.
-   - **Equivalencia numérica e impacto en `19/19`:** Garantiza ausencia total de carreras de datos (`0` errores Helgrind/ASAN), determinismo entre ejecuciones independientemente de la planificación del SO y errores máximos idénticos (`<= 1,83e-4 W/m²` frente al oráculo FP32/FP64 en todos los tamaños).
-   - **Ganancia:** Evita la caída de rendimiento por $N^2$ hilos de OpenBLAS y escala `T_PROC` hasta **`4,14×` en `Rad isótropo large`** (`15,90 s` $\rightarrow$ `3,84 s`) y **`3,88×` en `Rad anisótropo large`** (`25,34 s` $\rightarrow$ `6,54 s` a `8T`).
-
-3. **Equipo anual persistente con corte por componentes conexas y cap anti-SMT en `Hipatia Thermal`:**
-   - **Qué cambia:** Mantiene un equipo `#pragma omp parallel` único para los `8.761` pasos con banderas `alignas(64)` en doble búfer, ajusta particiones de celdas a componentes conexas para reducir de 3 a 1 barrera/iteración, habilita OpenMP solo para `n_cells >= 256` y aplica el tope automático `min(n_cells / 64, omp_max / 2)` cuando `num_threads == 0`.
-   - **Equivalencia numérica e impacto en `19/19`:** No paraleliza ni reordena el eje temporal ni las parentizaciones de IEEE-754 `(ea - eb_o) - ed_i` y `(eb_i + ec) - ed_o`; resultado **bit-a-bit idéntico en FP64** entre `1T` y `4T` (`iter_diff = 0`, `max_abs = 4,889e-12` / `5,855e-12`, tolerancia `1e-8`).
-   - **Ganancia:** Evita la degradación `0,21–0,49×` en `base` (`N_th = 61`) y el colapso SMT `1,12×` en `12T`, obteniendo **`2,65–2,81×`** en núcleos físicos (`4T–6T`) y **`2,39×` en modo `AUTO` de producción** sobre `xlarge`.
+1. **Bloques deterministas `32×32` + `schedule(dynamic, 16)` en `Hipatia View`:**
+   - **Qué cambia:** Reemplaza `schedule(static)` por `schedule(dynamic, 16)` en `ray_tracing` y particiona `obstacles_precalculation` en bloques `32×32` por fila sin bloqueos.
+   - **Equivalencia e impacto `19/19`:** El orden creciente de `obs_idx` es idéntico al secuencial; paridad bit-a-bit **`0,0` exacta** entre `1T` y `16T` en `static`, `dynamic,16` y `guided,1` (`test_view_sanitize` + Control 5/7 `B2.2`).
+   - **Ganancia:** Acelera `ray_tracing` en `medium 16T` de `5,14×` (`static`) a **`9,58×`** (`dynamic,16`), y `T_PROC` en `View xlarge` alcanza **`4,79×`** (`4,4642 s` $\rightarrow$ `0,9311 s`, `ray_tracing` `9,62×`).
+2. **Coordinación `OpenMP + OpenBLAS 1T` y reducciones por `tid` en `Hipatia Rad`:**
+   - **Qué cambia:** Desactiva el multihilo interno de OpenBLAS en regiones OpenMP (`openblas_set_num_threads(1)`), acumula `norm_sum` (Perez) y el balance horario en buffers privados reducidos por `tid` creciente y reparte `cblas_dgemm` en bloques dinámicos de `64` celdas.
+   - **Equivalencia e impacto `19/19`:** Cero carreras de datos y determinismo absoluto entre ejecuciones (`1T vs 16T = 0,00e+00`, `16T_A vs 16T_B = 0,0e+00` en `B2.2`).
+   - **Ganancia:** Evita la sobresuscripción $N^2$ y escala `Rad xlarge` hasta **`4,25×` (`iso 12T`: `50,16 s` $\rightarrow$ `11,80 s`)** y **`4,06×` (`aniso 12T`: `81,23 s` $\rightarrow$ `20,01 s`)**.
+3. **Equipo anual persistente, corte por componentes conexas y `detect_physical_cores()` en `Hipatia Thermal`:**
+   - **Qué cambia:** Equipo `#pragma omp parallel` persistente anual con doble búfer `alignas(64)`, partición cerrada por componentes conexas (`1` barrera/iteración), umbral espacial `256` y tope automático de hilos basado en detección híbrida real de núcleos físicos (`detect_physical_cores()`).
+   - **Equivalencia e impacto `19/19`:** Mantiene inalterado el eje temporal y la parentización IEEE-754 FP64: `1T vs 16T = 0,00e+00`, `16T_A vs 16T_B = 0,0e+00`, `0` diferencias en `number_iterations` y error macro **`4,77e-12` / `5,51e-12`** frente a `atol = 1e-8`.
+   - **Ganancia:** Protege `base` (`0,053–0,055 s`, sin degradación `0,22×`) y logra **`2,61–2,73×` en `AUTO`** (`10T` físicos) en `large` y `xlarge`.
 
 ---
 
-## 3. Validación (`19/19 Checks`) y Estudio Bidimensional Amdahl × Gustafson
+## 3. Validación de 7 Controles (`19/19` hasta `xlarge`) y Estudio 2D Amdahl × Gustafson
 
-### 3.1 Auditoría Independiente de 4 Etapas (`Agente 4` — `Gemini 4 Neon`, `PASS 4/4`)
+### 3.1 Panel Independiente [`check_control.sh --full`](../../check_control.sh) (**`7 OK | 0 FALLOS`**)
 
-La auditoría independiente verificó `0` cambios en rutas prohibidas (`modules/`, `data/`, `practice/infrastructure/`, `practice/run_practice.py`), `0` literales prohibidos, `0` errores/fugas `ASAN/UBSAN/LSAN` en los 3 binarios multihilo (`test_view_sanitize`, `test_rad_sanitize`, `test_thermal_sanitize`), coincidencia contra micro-snapshots Python (`measure_*_b1.py --stage3-only`) y el panel oficial [`check_control.sh --full`](../../check_control.sh) (**`6 OK | 0 FALLOS`**, `0` valores `NaN`/`Inf` en [`report.json`](../../practice/outputs/report.json)):
+Se amplió el panel de autoevaluación de `6` a **`7` controles**, incorporando el **Control 5/7 de Paralelización OpenMP (`B2.1..B2.5`)**:
+- **B2.1 (Binaria y estática):** Enlace real de `libhipatia_cpp.so` con `libgomp` (`GOMP_parallel`, `omp_get_max_threads`), presencia de `schedule(static/dynamic/guided)` en `View`, `openblas_set_num_threads(1)` en `Rad`, `spatial_threshold` en `Thermal` y ausencia verificada de `#pragma omp` sobre el bucle temporal `step`.
+- **B2.2 (Invarianza `1T vs 16T` y repetibilidad `16T_A == 16T_B` anti-*data-race*):** `View` (3 políticas) `diff = 0,0`; `Rad` (`anisotropic` Perez) `1T vs 16T = 0,00e+00`, `rep = 0,0e+00`; `Thermal` (`medium`, $N_{\text{th}}=305 \ge 256$) `1T vs 16T = 0,00e+00`, `rep = 0,0e+00`.
+- **B2.3 (Umbral espacial `Thermal`):** `base (AUTO/1T) = 1,02` (`0,0550 s / 0,0540 s`), `large (1T/AUTO) = 2,39×` (`1,2451 s -> 0,5214 s`).
+- **B2.4 (*Speedup* `T_PROC` `large` `1T vs 16T`):** `View = 4,95×` (`1,097 s -> 0,222 s`), `Rad (aniso) = 3,87×` (`18,633 s -> 4,819 s`), `Thermal (large AUTO) = 2,39×`.
+- **B2.5 + Control 6/7 (Validador Oficial `practice.run_practice`, `0` `NaN`/`Inf`):**
 
-| Escala | Cielo | Estado Validador Oficial | Tiempo Wall (`check_control`) | `err_view` | `err_rad` | `err_th` |
+| Escala | Cielo / Hilos | Estado Validador Oficial | Tiempo Wall (`check_control`) | `err_view` | `err_rad` | `err_th` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| `base` | `isotropic` | **19/19 [OK]** | 9,04 s | `1,00e-04` | `2,20e-01` | `4,77e-12` |
-| `base` | `anisotropic` | **19/19 [OK]** | 9,44 s | `1,00e-04` | `2,26e-01` | `5,51e-12` |
-| `medium` | `isotropic` | **19/19 [OK]** | 12,69 s | `2,22e-16` | `2,00e-01` | `4,77e-12` |
-| `medium` | `anisotropic` | **19/19 [OK]** | 12,94 s | `2,22e-16` | `2,11e-01` | `5,51e-12` |
-| `large` | `isotropic` | **19/19 [OK]** | 42,48 s | `2,78e-16` | `2,37e-01` | `4,77e-12` |
-| `large` | `anisotropic` | **19/19 [OK]** | 38,56 s | `2,78e-16` | `1,95e-01` | `5,51e-12` |
-| `xlarge` (`Thermal`)* | `iso` / `aniso` | **10/10 [OK]** | — | — | — | `4,77e-12` / `5,51e-12` |
+| `base` | `anisotropic` (`OMP_NUM_THREADS=1`) | **19/19 [OK]** | 7,49 s | `1,00e-04` | `2,26e-01` | `5,51e-12` |
+| `base` | `isotropic` (`16T` / `AUTO`) | **19/19 [OK]** | 6,53 s | `1,00e-04` | `2,20e-01` | `4,77e-12` |
+| `base` | `anisotropic` (`16T` / `AUTO`) | **19/19 [OK]** | 7,11 s | `1,00e-04` | `2,26e-01` | `5,51e-12` |
+| `medium` | `isotropic` (`16T` / `AUTO`) | **19/19 [OK]** | 8,36 s | `2,22e-16` | `2,00e-01` | `4,77e-12` |
+| `medium` | `anisotropic` (`16T` / `AUTO`) | **19/19 [OK]** | 8,95 s | `2,22e-16` | `2,11e-01` | `5,51e-12` |
+| `large` | `isotropic` (`16T` / `AUTO`) | **19/19 [OK]** | 20,34 s | `2,78e-16` | `2,37e-01` | `4,77e-12` |
+| `large` | `anisotropic` (`16T` / `AUTO`) | **19/19 [OK]** | 21,45 s | `2,78e-16` | `1,95e-01` | `5,51e-12` |
+| **`xlarge`** | **`isotropic` (`16T` / `AUTO`)** | **19/19 [OK]** | **68,41 s** | `2,78e-16` | `2,27e-01` | `4,77e-12` |
+| **`xlarge`** | **`anisotropic` (`16T` / `AUTO`)** | **19/19 [OK]** | **77,70 s** | `2,78e-16` | `2,33e-01` | `5,51e-12` |
 
-*\*Nota PC-Casa (`7,72 GiB` RAM): `check_control.sh --full` valida directamente `Thermal xlarge` (`10/10 [OK]`) omitiendo `View+Rad xlarge` para evitar OOM en WSL2; la validación `19/19 [OK]` completa de `xlarge` queda pendiente de certificación en PC-Lab (`>= 14 GiB` RAM).*
+*(Además: `ASAN/UBSAN/LSAN` superados con `0` fugas y `0` errores en los 3 binarios `test_{view,rad,thermal}_sanitize`)*
 
 ---
 
-### 3.2 Escalabilidad Fuerte (Ley de Amdahl) y por Tamaño (Ley de Gustafson) en `PC-Casa`
+### 3.2 Escalabilidad Fuerte (Amdahl) y por Tamaño (Gustafson) en `PC-Lab` (`i5-14400F`)
 
-Todos los tiempos provienen de [`benchmarks/measure_openmp_b2.py`](../../benchmarks/measure_openmp_b2.py) (`1` *warm-up* descartado + **`5` repeticiones**, medianas exactas de [`b2_strong_gustafson_raw.csv`](../../benchmarks/results/b2_strong_gustafson_raw.csv) y [`b2_openmp_cpu_results.json`](../../benchmarks/results/b2_openmp_cpu_results.json)), midiendo sobre la misma CPU **AMD Ryzen 5 3600 (6C/12T)** tanto $G_{\text{lang}} = T_{\text{Py}} / T_{\text{C++}(1)}$ como el speedup paralelo real $S_N = T_{\text{C++}(1)} / T_{\text{C++}(N)}$, la eficiencia $E_N = S_N / N$ y la fracción paralelizable $P = \frac{1 - 1/S_N}{1 - 1/N}$:
+Todas las mediciones proceden de [`benchmarks/measure_openmp_b2.py`](../../benchmarks/measure_openmp_b2.py) (`1` *warm-up* descartado + **`5` repeticiones**, medianas de [`b2_strong_gustafson_raw.csv`](../../benchmarks/results/b2_strong_gustafson_raw.csv) y [`b2_openmp_cpu_results.json`](../../benchmarks/results/b2_openmp_cpu_results.json)), comparando $G_{\text{lang}} = T_{\text{Py}} / T_{\text{C++}(1)}$ **sobre la misma CPU `Intel Core i5-14400F`** y separándolo estrictamente de $S_N = T_{\text{C++}(1)} / T_{\text{C++}(N)}$, $E_N = S_N / N$ y $P = \frac{1 - 1/S_N}{1 - 1/N}$:
 
-#### A. Escalabilidad Fuerte (Amdahl) — Tamaños mayores ejecutables en PC-Casa
+#### A. Escalabilidad Fuerte (Ley de Amdahl) — Escalas Mayores (`large` y `xlarge`)
 
-| Submodelo (Escala) | $G_{\text{lang}}$ `PROC` / `TOT` *(base misma CPU)* | Hilos ($N$) | `T_pack` (s) | `T_PROC` (s) | $S_N^{\text{proc}}$ | $E_N^{\text{proc}}$ | Fracción $P$ | `T_total` (s) | $S_N^{\text{total}}$ |
+| Submodelo (Escala) | $G_{\text{lang}}$ `PROC` / `TOT` *(misma CPU)* | Hilos ($N$) | `T_pack` (s) | `T_PROC` (s) | $S_N^{\text{proc}}$ | $E_N^{\text{proc}}$ | Fracción $P$ | `T_total` (s) | $S_N^{\text{total}}$ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`View`** (`large`, $N=5.664$) | `19,62×` / `13,92×` (`base`) | **1** | 0,5182 | 1,8700 | 1,00× | 1,00 | — | 2,3847 | 1,00× |
-| | `16,58×` / `12,85×` (`med`) | **2** | 0,5068 | 0,9731 | 1,92× | 0,96 | 0,959 | 1,4997 | 1,59× |
-| | | **4** | 0,5014 | 0,5513 | 3,39× | 0,85 | 0,940 | 1,0470 | 2,28× |
-| | | **6** | 0,4211 | 0,4166 | 4,49× | 0,75 | 0,933 | 0,8378 | 2,85× |
-| | | **8** | 0,4373 | 0,3602 | 5,19× | 0,65 | 0,923 | 0,7976 | 2,99× |
-| | | **12** | 0,4242 | **0,3185** | **5,87×** | 0,49 | **0,905** | **0,7353** | **3,24×** |
-| **`Rad` Isótropo** (`large`, $N=5.664$) | `1,93×` / `1,91×` (`base`) | **1** | 0,0305 | 15,9005 | 1,00× | 1,00 | — | 15,9444 | 1,00× |
-| | | **2** | 0,0310 | 8,5287 | 1,86× | 0,93 | 0,927 | 8,5725 | 1,86× |
-| | | **4** | 0,0312 | 5,0921 | 3,12× | 0,78 | 0,906 | 5,1369 | 3,10× |
-| | | **6** | 0,0310 | 4,3031 | 3,70× | 0,62 | 0,875 | 4,3700 | 3,65× |
-| | | **8** | 0,0300 | 3,9402 | 4,04× | 0,50 | 0,860 | 3,9922 | 3,99× |
-| | | **12** | 0,0301 | **3,8391** | **4,14×** | 0,35 | 0,828 | **3,8858** | **4,10×** |
-| **`Rad` Anisótropo** (`large`, $N=5.664$) | `2,96×` / `2,94×` (`base`) | **1** | 0,0328 | 25,3412 | 1,00× | 1,00 | — | 25,3915 | 1,00× |
-| | | **2** | 0,0301 | 14,6006 | 1,74× | 0,87 | 0,848 | 14,6454 | 1,73× |
-| | | **4** | 0,0324 | 8,9346 | 2,84× | 0,71 | 0,863 | 8,9817 | 2,83× |
-| | | **6** | 0,0317 | 7,0896 | 3,57× | 0,60 | 0,864 | 7,1352 | 3,56× |
-| | | **8** | 0,0324 | **6,5369** | **3,88×** | 0,48 | 0,848 | **6,6014** | **3,85×** |
-| | | **12** | 0,0327 | 6,8710 | 3,69× | 0,31 | 0,795 | 6,9347 | 3,66× |
-| **`Thermal` Isótropo** (`xlarge`, $N_{\text{th}}=3.050$) | `25,04×` / `24,73×` (`base`) | **1** | 0,0003 | 5,0410 | 1,00× | 1,00 | — | 5,0908 | 1,00× |
-| | `2,55×` / `2,52×` (`xlarge`) | **2** | 0,0003 | 2,8559 | 1,77× | 0,88 | 0,867 | 2,8798 | 1,77× |
-| | | **4** | 0,0003 | **1,9031** | **2,65×** | 0,66 | 0,830 | **1,9250** | **2,64×** |
-| | | **6** | 0,0003 | 1,9176 | 2,63× | 0,44 | 0,744 | 1,9376 | 2,63× |
-| | | **8** | 0,0003 | 2,1432 | 2,35× | 0,29 | 0,657 | 2,1629 | 2,35× |
-| | | **12** | 0,0003 | 4,4897 | 1,12× | 0,09 | 0,119 | 4,5120 | 1,13× |
-| | | **`AUTO`** (`num_threads=0`) | 0,0003 | **2,1119** | **2,39×** | — | — | **2,1306** | **2,39×** |
-| **`Thermal` Anisótropo** (`xlarge`, $N_{\text{th}}=3.050$) | `24,83×` / `24,52×` (`base`) | **1** | 0,0003 | 5,0669 | 1,00× | 1,00 | — | 5,1160 | 1,00× |
-| | `2,68×` / `2,66×` (`xlarge`) | **6** *(máx.)* | 0,0003 | **1,8829** | **2,69×** | 0,45 | **0,754** | **1,9031** | **2,69×** |
-| | | **`AUTO`** (`num_threads=0`) | 0,0003 | **2,2730** | **2,23×** | — | — | **2,2928** | **2,23×** |
+| **`View`** (`xlarge`, $N=11.328, P=21.242$) | `20,64×` / `14,79×` (`base`) | **1** | 1,2001 | 4,4642 | 1,00× | 1,00 | — | 5,7028 | 1,00× |
+| | `15,46×` / `12,06×` (`med`) | **2** | 1,1826 | 2,5517 | 1,75× | 0,87 | 0,857 | 3,7803 | 1,51× |
+| | | **4** | 1,1392 | 1,4567 | 3,06× | 0,77 | 0,898 | 2,5932 | 2,20× |
+| | | **6** *(P-cores)* | 1,0939 | 1,1665 | 3,83× | 0,64 | 0,886 | 2,2703 | 2,51× |
+| | | **10** *(físicos)* | 1,0795 | 1,0174 | 4,39× | 0,44 | 0,858 | 2,0950 | 2,72× |
+| | | **12** | 1,0530 | 0,9623 | 4,64× | 0,39 | 0,856 | 2,0111 | 2,84× |
+| | | **14** | 1,0694 | 0,9541 | 4,68× | 0,33 | 0,847 | 2,0242 | 2,82× |
+| | | **16** *(lógicos)* | 1,0398 | **0,9311** | **4,79×** | 0,30 | 0,844 | **1,9707** | **2,89×** |
+| **`Rad` Isótropo** (`xlarge`, $N=11.328$) | `1,80×` / `1,78×` (`base`) | **1** | 0,0340 | 50,1637 | 1,00× | 1,00 | — | 50,2079 | 1,00× |
+| | `1,82×` / `1,82×` (`med`) | **6** *(P-cores)* | 0,0367 | 13,2844 | 3,78× | 0,63 | 0,882 | 13,3281 | 3,77× |
+| | *(pico `large`: `4,02×` a `14T`)* | **10** *(físicos)* | 0,0366 | 12,3032 | 4,08× | 0,41 | 0,839 | 12,3509 | 4,07× |
+| | | **12** | 0,0371 | **11,7979** | **4,25×** | 0,35 | 0,834 | **11,8468** | **4,24×** |
+| | | **16** *(lógicos)* | 0,0371 | 12,8297 | 3,91× | 0,24 | 0,794 | 12,8766 | 3,90× |
+| **`Rad` Anisótropo** (`xlarge`, $N=11.328$) | `2,88×` / `2,86×` (`base`) | **1** | 0,0322 | 81,2272 | 1,00× | 1,00 | — | 81,2655 | 1,00× |
+| | `2,90×` / `2,89×` (`med`) | **6** *(P-cores)* | 0,0354 | 21,0640 | 3,86× | 0,64 | 0,889 | 21,1076 | 3,85× |
+| | *(pico `large`: `3,87×` a `10T`)* | **10** *(físicos)* | 0,0359 | 20,5795 | 3,95× | 0,39 | 0,830 | 20,6260 | 3,94× |
+| | | **12** | 0,0364 | **20,0109** | **4,06×** | 0,34 | 0,822 | **20,0574** | **4,05×** |
+| | | **16** *(lógicos)* | 0,0368 | 21,9114 | 3,71× | 0,23 | 0,779 | 21,9593 | 3,70× |
+| **`Thermal` Isótropo** (`xlarge`, $N_{\text{th}}=3.050$) | `21,97×` / `21,62×` (`base`) | **1** | 0,0002 | 3,1229 | 1,00× | 1,00 | — | 3,1624 | 1,00× |
+| | `2,69×` / `2,66×` (`xlarge`) | **2** | 0,0002 | 1,9480 | 1,60× | 0,80 | 0,752 | 1,9680 | 1,61× |
+| | | **4** | 0,0002 | 1,3474 | 2,32× | 0,58 | 0,758 | 1,3653 | 2,32× |
+| | | **6** *(P-cores)* | 0,0002 | 1,1747 | 2,66× | 0,44 | 0,749 | 1,1918 | 2,65× |
+| | | **10** *(físicos)* | 0,0002 | 1,1313 | **2,76×** | 0,28 | 0,709 | 1,1487 | **2,75×** |
+| | | **12** | 0,0002 | **1,1309** | **2,76×** | 0,23 | 0,696 | **1,1485** | **2,75×** |
+| | | **16** *(lógicos)* | 0,0002 | 1,4957 | 2,09× | 0,13 | 0,556 | 1,5184 | 2,08× |
+| | | **`AUTO`** (`num_threads=0`) | 0,0002 | **1,1864** | **2,63×** | — | — | **1,2050** | **2,62×** |
+| **`Thermal` Anisótropo** (`xlarge`, $N_{\text{th}}=3.050$) | `22,24×` / `21,88×` (`base`) | **1** | 0,0002 | 3,1370 | 1,00× | 1,00 | — | 3,1753 | 1,00× |
+| | `2,58×` / `2,55×` (`xlarge`) | **6** *(máx.)* | 0,0002 | **1,0739** | **2,92×** | 0,49 | **0,789** | **1,0909** | **2,91×** |
+| | | **10** *(físicos)* | 0,0002 | 1,1358 | 2,76× | 0,28 | 0,709 | 1,1532 | 2,75× |
+| | | **16** *(lógicos)* | 0,0002 | 2,3592 | 1,33× | 0,08 | 0,265 | 2,3764 | 1,34× |
+| | | **`AUTO`** (`num_threads=0`) | 0,0002 | **1,1471** | **2,73×** | — | — | **1,1645** | **2,73×** |
 
-#### B. Escalabilidad por Tamaño (Ley de Gustafson) — Evolución `base` $\rightarrow$ `medium` $\rightarrow$ `large` (`xlarge` en `Thermal`)
+#### B. Escalabilidad por Tamaño (Ley de Gustafson) — Evolución Completa `base` $\rightarrow$ `medium` $\rightarrow$ `large` $\rightarrow$ `xlarge`
 
-| Submodelo | `base` `1T` $\rightarrow$ `6T` / `12T` | `medium` `1T` $\rightarrow$ `6T` / `12T` | `large` `1T` $\rightarrow$ `6T` / `12T` | `xlarge` `1T` $\rightarrow$ `6T` / `12T` / `AUTO` |
+| Submodelo | `base` `1T` $\rightarrow$ `6T` / `10T` / `16T` | `medium` `1T` $\rightarrow$ `6T` / `10T` / `16T` | `large` `1T` $\rightarrow$ `6T` / `10T` / `16T` | **`xlarge` `1T` $\rightarrow$ `6T` / `10T` / `16T` (`AUTO`)** |
 | :--- | :--- | :--- | :--- | :--- |
-| `View` (`T_PROC`) | `0,1065s` $\rightarrow$ `4,55×` (`6T`) / `5,63×` (`12T`, $E=0,47$) | `0,4064s` $\rightarrow$ `4,05×` (`6T`) / `4,92×` (`12T`, $E=0,41$) | `1,8700s` $\rightarrow$ `4,49×` (`6T`) / **`5,87×` (`12T`, $E=0,49$)** | *Pendiente PC-Lab ($\ge 14$ GiB RAM)* |
-| `Rad Iso` (`T_PROC`) | `1,2174s` $\rightarrow$ `3,26×` (`6T`) / `2,75×` (`12T`, $E=0,23$) | `4,3657s` $\rightarrow$ `3,47×` (`6T`) / `2,59×` (`12T`, $E=0,22$) | `15,9005s` $\rightarrow$ `3,70×` (`6T`) / **`4,14×` (`12T`, $E=0,35$)** | *Pendiente PC-Lab ($\ge 14$ GiB RAM)* |
-| `Rad Aniso` (`T_PROC`) | `2,0937s` $\rightarrow$ `3,47×` (`6T`) / `3,59×` (`12T`, $E=0,30$) | `6,8034s` $\rightarrow$ `3,55×` (`6T`) / `3,07×` (`12T`, $E=0,26$) | `25,3412s` $\rightarrow$ `3,57×` (`6T`) / `3,88×` (`8T`) / `3,69×` (`12T`) | *Pendiente PC-Lab ($\ge 14$ GiB RAM)* |
-| `Thermal Iso` (`T_PROC`) | `0,0944s` $\rightarrow$ `1,00×` (`AUTO=1T`) | `0,4838s` $\rightarrow$ `1,39×` (`2T`) / **`1,47×` (`AUTO`)** | `1,9582s` $\rightarrow$ `2,03×` (`6T`) / **`2,16×` (`AUTO`)** | `5,0410s` $\rightarrow$ `2,63×` (`6T`) / `1,12×` (`12T`) / **`2,39×` (`AUTO`)** |
-| `Thermal Aniso` (`T_PROC`) | `0,0952s` $\rightarrow$ `1,02×` (`AUTO=1T`) | `0,4789s` $\rightarrow$ `1,42×` (`2T`) / **`1,42×` (`AUTO`)** | `1,9429s` $\rightarrow$ `2,16×` (`4T`) / **`2,12×` (`AUTO`)** | `5,0669s` $\rightarrow$ **`2,69×` (`6T`)** / `1,42×` (`12T`) / **`2,23×` (`AUTO`)** |
+| `View` (`T_PROC`) | `0,0568s` $\rightarrow$ `4,06×` / `4,30×` / `3,39×` (`14T: 4,80×`) | `0,2451s` $\rightarrow$ `3,85×` / `4,02×` / `4,32×` (`12T: 4,59×`) | `1,0031s` $\rightarrow$ `3,85×` / `4,44×` / `4,02×` (`12-14T: 4,70×`) | **`4,4642s` $\rightarrow$ `3,83×` / `4,39×` / `4,79×` ($E_{16}=0,30$)** |
+| `Rad Iso` (`T_PROC`) | `0,9013s` $\rightarrow$ `3,11×` / `2,76×` / `2,67×` (`8T: 3,15×`) | `2,9732s` $\rightarrow$ `3,47×` / `3,45×` / `3,45×` (`12T: 3,66×`) | `11,3950s` $\rightarrow$ `3,87×` / `3,83×` / `3,51×` (`14T: 4,02×`) | **`50,1637s` $\rightarrow$ `3,78×` / `4,08×` / `3,91×` (`12T: 4,25×`)** |
+| `Rad Aniso` (`T_PROC`) | `1,3992s` $\rightarrow$ `3,04×` / `3,09×` / `2,65×` (`8T: 3,13×`) | `4,8620s` $\rightarrow$ `3,70×` / `3,65×` / `3,38×` (`12T: 3,74×`) | `18,6931s` $\rightarrow$ `3,71×` / `3,87×` / `3,73×` | **`81,2272s` $\rightarrow$ `3,86×` / `3,95×` / `3,71×` (`12T: 4,06×`)** |
+| `Thermal Iso` (`T_PROC`) | `0,0531s` $\rightarrow$ `0,96×` / `0,90×` / `0,98×` (**`AUTO: 0,96×`**) | `0,2905s` $\rightarrow$ `1,34×` / `1,15×` / `0,87×` (**`AUTO: 1,45×`**) | `1,3030s` $\rightarrow$ `2,75×` / `2,62×` / `2,08×` (**`AUTO: 2,61×`**) | **`3,1229s` $\rightarrow$ `2,66×` / `2,76×` / `2,09×` (`AUTO: 2,63×`)** |
+| `Thermal Aniso` (`T_PROC`) | `0,0532s` $\rightarrow$ `1,00×` / `1,00×` / `1,00×` (**`AUTO: 1,00×`**) | `0,2775s` $\rightarrow$ `1,23×` / `1,06×` / `0,91×` (**`AUTO: 1,23×`**) | `1,3288s` $\rightarrow$ `2,72×` / `2,57×` / `2,11×` (**`AUTO: 2,65×`**) | **`3,1370s` $\rightarrow$ `2,92×` / `2,76×` / `1,33×` (`AUTO: 2,73×`)** |
 
 #### C. Diagnóstico de Cuellos de Botella por Subetapa (`b2_stage_breakdown_amdahl.png`)
 
-- **En `Hipatia View` (`large`):** Las subetapas nativas escalan con holgura (`obstacles`: `0,7375 s` $\rightarrow$ `0,1213 s`, **`6,08×`**; `ray_tracing`: `0,6254 s` $\rightarrow$ `0,0704 s`, **`8,88×`**; `view_factors+weights`: `0,3889 s` $\rightarrow$ `0,0765 s`, `5,08×`). Sin embargo, `T_pack` (`0,4242 s` secuenciales desempaquetando `cell.viewed_surfaces` hacia listas de Python) pasa de representar el `21,7 %` en `1T` al **`57,7 %` del tiempo total en `12T`**, fijando el techo de Amdahl de `T_total` en **`3,24×`** frente al **`5,87×`** de `T_PROC`.
-- **En `Hipatia Rad` (`large`):** `T_pack` es despreciable (`0,03 s`, `< 1 %`), por lo que $S_N^{\text{total}} \approx S_N^{\text{proc}}$. Al crecer a `12T`, `beam` (`1,52 s` $\rightarrow$ `0,22 s`, `6,82×`) y `diffuse Perez` (`9,73 s` $\rightarrow$ `2,60 s`, `3,75×`) escalan bien hasta saturar el ancho de banda de memoria DRAM en `reflected_solve` (`10,88 s` $\rightarrow$ `2,77 s`, saturado alrededor de `~2,6–2,8 s` entre `6T` y `12T` en arquitectura dual-channel DDR4) y la factorización `LAPACKE_dgetrf` (`2,75 s` $\rightarrow$ `0,77 s` en `8T`, empeorando a `1,01 s` en `12T` por hiperhilos).
-- **En `Hipatia Thermal` (`xlarge`):** El cómputo útil escala fuertemente de `1T` a `6T` (`convolution`: `1,56 s` $\rightarrow$ `0,39 s`, `4,00×`; `longwave`: `2,33 s` $\rightarrow$ `0,49 s`, `4,74×`; `surface_balance`: `0,47 s` $\rightarrow$ `0,093 s`, `5,02×`), pero la fase de sincronización/barrera **`convergence`** pasa de `0,476 s` (`1T`) a `0,763 s` (`6T`) y salta a **`1,886–2,049 s` en `12T`**, justificando matemáticamente limitar la concurrencia automática a núcleos físicos reales en el Bloque 2 y motivando el **solapamiento entre ramas (`Rama 1 View+Rad || Rama 2 Thermal`) mediante MPI + OpenMP en el Bloque 3**.
+- **En `Hipatia View` (`large` y `xlarge`):** Todas las subetapas nativas escalan con holgura hasta `14T–16T` (en `xlarge`: `obstacles` `1,2575 s` $\rightarrow$ `0,3063 s` [`4,11×`]; `ray_tracing` `2,0021 s` $\rightarrow$ `0,2082 s` [`9,62×`]; `vf+weights` `0,9576 s` $\rightarrow$ `0,2473 s` [`3,87×`]). Sin embargo, el desempaquetado secuencial Python `T_pack` (`1,0398–1,2001 s` en `xlarge`, `0,2353–0,2707 s` en `large`) pasa del **`21,0 %`** de `T_total` en `1T` al **`52,8 %` en `16T`** (`53,9 %` en `large 12T`), fijando el techo de Amdahl de `T_total` en **`2,89×`** frente al **`4,79×`** de `T_PROC`.
+- **En `Hipatia Rad` (`large` y `xlarge`):** `T_pack` es despreciable (`0,032–0,037 s`, `< 0,3 %` en `xlarge`), por lo que $S_N^{\text{total}} \approx S_N^{\text{proc}}$. El punto óptimo se sitúa entre **`10T` y `12T`** (`4,06–4,25×` en `xlarge`): `beam` (`1,21 s` $\rightarrow$ `0,21 s`) y `diffuse Perez` (`32,12 s` $\rightarrow$ `8,48 s` a `10T`) escalan limpiamente, mientras `reflected_solve` satura el ancho de banda DRAM dual-channel DDR4 en torno a **`~7,4–7,8 s`** (`xlarge`) / **`~2,05–2,13 s`** (`large`) a partir de `6T–10T`, y `LAPACKE_dgetrf` (`Refl LU`) empeora al pasar de `12T` (`3,71–3,74 s`) a `16T` (`4,40–4,77 s`) por contención SMT/E-cores en OpenBLAS.
+- **En `Hipatia Thermal` (`xlarge`):** El cómputo útil escala bien de `1T` a `10T–12T` (`convolution` `0,98–1,00 s` $\rightarrow$ `0,22–0,26 s`, `longwave` `1,37–1,41 s` $\rightarrow$ `0,26–0,30 s`, `surface_balance` `0,24–0,25 s` $\rightarrow$ `0,042–0,050 s`), pero la fase de sincronización **`convergence`** crece de `0,35 s` (`1T`) a `0,54–0,64 s` (`10T–12T`) y a `16T` las barreras sufren contención extrema (en `aniso xlarge 16T`, `longwave` salta de `0,30 s` a `1,32 s` y `convergence` a `0,73 s`, cayendo el speedup a `1,33×`). Esto demuestra tanto la necesidad de limitar `AUTO` a núcleos físicos (`10T` / `14T`) como la motivación del **Bloque 3 (solapamiento concurrente `Rama 1 View+Rad || Rama 2 Thermal` con MPI + OpenMP sin sobresuscripción)**.
 
-> [!IMPORTANT]
-> **Relevo de Medición en PC-Lab (`6P+8E = 20T`, `>= 14 GiB` RAM):** Al sincronizar en PC-Lab sobre esta rama (`b2-openmp-cpu`), ejecutar `./check_control.sh --full` (para cubrir `View+Rad xlarge 19/19 [OK]`) y `OPENBLAS_NUM_THREADS=1 .venv/bin/python benchmarks/measure_openmp_b2.py --reps 5` para registrar en estas mismas tablas la columna `xlarge` de `View+Rad` y verificar el comportamiento de `schedule(dynamic, 16)` y `Thermal AUTO` (`10T` físicos efectivos) frente a la heterogeneidad `P-core / E-core` de Intel.
+![Escalabilidad Fuerte (Amdahl) en CPU — Boxplots (PC-Lab)](../../benchmarks/results/plots/b2_strong_scaling_speedup_boxplots.png)
 
-![Escalabilidad Fuerte (Amdahl) en CPU — Boxplots](../../benchmarks/results/plots/b2_strong_scaling_speedup_boxplots.png)
-
-![Desglose de Subetapas y Cuellos de Botella (Amdahl)](../../benchmarks/results/plots/b2_stage_breakdown_amdahl.png)
+![Desglose de Subetapas y Cuellos de Botella (Amdahl) (PC-Lab)](../../benchmarks/results/plots/b2_stage_breakdown_amdahl.png)

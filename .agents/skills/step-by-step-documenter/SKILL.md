@@ -22,7 +22,10 @@ Execute **immediately upon closing any step or submodel milestone**—never defe
      4. *Ganancia de complejidad asintótica y tiempo medido*
    - Connect technical findings directly to the 6 core defense questions (100h dependency & spatial crossover in Thermal; FP32 vs FP64 1:64 ratio on RTX 3050; dynamic scheduling on hybrid 6P+8E cores; single LU factorization in Rad; Amdahl vs Gustafson; language gain vs parallel speedup).
 
-2. **Update `.agents/logs/ai_engineering_log.md`:**
+2. **Update `docs/memoria/Bitacora_incidencias_ia_defensa.md` (General Incident & Change Log):**
+   - Append any new engineering, hardware, environment, human-correction, or AI-generated incident/fix encountered in the active block (`B0..B5`) so the defense log stays continuously up to date across every change and milestone.
+
+3. **Update `.agents/logs/ai_engineering_log.md`:**
    - Update the top **"Estado Actual y Siguiente Paso para el otro PC (Relevo Lab <-> Casa)"** banner with current branch/commit status, validated checks, and exact next step.
    - Append a quantitative row to the traceability table:
      `Fecha | Hito / Bloque | Agente / Skill | Modelo LLM | Tokens In (est.) | Tokens Out (est.) | Errores IA / Humanos Cazados y Corregidos | Estado`

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import ctypes
 from dataclasses import replace
 import gc
 import json
@@ -36,7 +37,9 @@ if str(PROJECT_ROOT) not in sys.path:
   sys.path.insert(0, str(PROJECT_ROOT))
 
 from modules.hipatia_rad.hipatia_rad import run_hipatia_rad
+from modules.hipatia_thermal.hipatia_thermal import run_hipatia_thermal
 from modules.hipatia_view.create_patches import create_patches
+from modules.hipatia_view.hipatia_view import run_hipatia_view
 from modules.hipatia_view.obstacles_precalculation import obstacles_precalculation
 from modules.hipatia_view.prepare_cells import prepare_cells
 from practice.infrastructure.contracts import ThermalInput
@@ -98,11 +101,28 @@ def _detect_total_ram_gib() -> float:
 
 def _detect_thread_sweep() -> list[int]:
   max_t = os.cpu_count() or 4
-  candidates = [1, 2, 4, 6, 8, 12, 16, 20, 24, 32]
+  candidates = [1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32]
   sweep = [t for t in candidates if t <= max_t]
   if max_t not in sweep:
     sweep.append(max_t)
   return sweep
+
+
+def _detect_topology() -> tuple[int, int, str]:
+  lib = geometry_model._get_lib()
+  lib.hipatia_omp_max_threads.argtypes = []
+  lib.hipatia_omp_max_threads.restype = ctypes.c_int
+  lib.hipatia_detect_physical_cores.argtypes = []
+  lib.hipatia_detect_physical_cores.restype = ctypes.c_int
+  max_t = int(lib.hipatia_omp_max_threads())
+  phys_cores = int(lib.hipatia_detect_physical_cores())
+  if phys_cores == 10 and max_t == 16:
+    desc = '6 P-cores con HT (12 hilos) + 4 E-cores sin HT (4 hilos) = 10 núcleos físicos / 16 hilos lógicos'
+  elif phys_cores == 14 and max_t == 20:
+    desc = '6 P-cores con HT (12 hilos) + 8 E-cores sin HT (8 hilos) = 14 núcleos físicos / 20 hilos lógicos'
+  else:
+    desc = f'{phys_cores} núcleos físicos / {max_t} hilos lógicos'
+  return phys_cores, max_t, desc
 
 
 def _collect_cells(district) -> list:
@@ -219,14 +239,13 @@ def _measure_view_imbalance(problem_sizes: tuple[str, ...] = ('base', 'medium'))
   return out
 
 
-def run_exp1_view_schedules(thread_sweep: list[int], n_reps: int) -> dict:
+def run_exp1_view_schedules(thread_sweep: list[int], n_reps: int, phys_cores: int) -> dict:
   """Experiment 1: static vs dynamic(chunk) vs guided in Hipatia View ray_tracing."""
   print('\n=== Experiment 1: Hipatia View OpenMP Schedule Comparison ===')
   imbalance = _measure_view_imbalance(('base', 'medium'))
 
   max_t = thread_sweep[-1]
-  phys_t = 6 if 6 in thread_sweep else thread_sweep[max(0, len(thread_sweep) - 2)]
-  test_threads = sorted(set([phys_t, max_t]))
+  test_threads = sorted({6, phys_cores, max_t} & set(thread_sweep))
 
   raw_rows: list[dict] = []
   summary_out: dict[str, dict] = {}
@@ -307,6 +326,48 @@ def run_exp1_view_schedules(thread_sweep: list[int], n_reps: int) -> dict:
       w.writerows(raw_rows)
     print(f'Saved View schedule CSV -> {VIEW_SCHED_CSV}')
 
+  return {'imbalance_stats': imbalance, 'tested_threads': test_threads, 'schedules': summary_out}
+
+
+def _rebuild_exp1_from_csv(thread_sweep: list[int], phys_cores: int) -> dict:
+  """Reconstruct Experiment 1 summary from existing b2_view_schedule_raw.csv."""
+  print(f'\n=== Rebuilding Experiment 1 summary from {VIEW_SCHED_CSV.name} ===')
+  rows = _load_csv_rows(VIEW_SCHED_CSV)
+  imbalance = _measure_view_imbalance(('base', 'medium'))
+  max_t = thread_sweep[-1]
+  test_threads = sorted({6, phys_cores, max_t} & set(thread_sweep))
+  summary_out: dict[str, dict] = {}
+  for sz in ('base', 'medium'):
+    summary_out[sz] = {}
+    rt1 = 0.0
+    p1 = 0.0
+    for nt in [1] + test_threads:
+      sched_list = [('seq_1T', 1, 0)] if nt == 1 else VIEW_SCHEDULES
+      summary_out[sz][str(nt)] = {}
+      for label, _, _ in sched_list:
+        sub = [
+          r for r in rows
+          if r['size'] == sz and int(r['threads']) == nt and r['schedule'] == label
+        ]
+        if not sub:
+          continue
+        rt_vals = [float(r['T_ray_tracing_cpp_s']) for r in sub]
+        proc_vals = [float(r['T_proc_cpp_s']) for r in sub]
+        tot_vals = [float(r['T_total_s']) for r in sub]
+        entry = {
+          'T_ray_tracing_cpp_s': _stats(rt_vals),
+          'T_proc_cpp_s': _stats(proc_vals),
+          'T_total_s': _stats(tot_vals),
+          'T_obstacles_cpp_s': _stats([float(r['T_obstacles_cpp_s']) for r in sub]),
+          'T_view_factors_weights_cpp_s': _stats([float(r['T_view_factors_weights_cpp_s']) for r in sub]),
+        }
+        if nt == 1:
+          rt1 = entry['T_ray_tracing_cpp_s']['median_s']
+          p1 = entry['T_proc_cpp_s']['median_s']
+        else:
+          entry['S_N_ray_tracing'] = round(rt1 / entry['T_ray_tracing_cpp_s']['median_s'], 4)
+          entry['S_N_proc'] = round(p1 / entry['T_proc_cpp_s']['median_s'], 4)
+        summary_out[sz][str(nt)][label] = entry
   return {'imbalance_stats': imbalance, 'tested_threads': test_threads, 'schedules': summary_out}
 
 
@@ -444,80 +505,308 @@ def run_exp2_thermal_crossover(thread_sweep: list[int], n_reps: int) -> dict:
   return crossover_summary
 
 
-def _measure_local_python_rad_base(n_reps: int = 3) -> dict[str, float]:
-  """Measure T_Python of Rad on base locally so G_lang uses the exact same CPU."""
-  print('\n=== Measuring local T_Python for Rad (base iso & aniso) for strict same-CPU G_lang ===')
-  out = {}
-  for sky in ('isotropic', 'anisotropic'):
-    inputs = load_practice_inputs(sky_model=sky, problem_size='base')
-    district = inputs.geometry_radiation.district
-    geom_cfg = replace(inputs.geometry_radiation.geometry, verbose=False, save_outputs=False)
-    rad_cfg = replace(inputs.geometry_radiation.radiation, verbose=False, save_outputs=False)
-    geometry_model.run_geometry_model(district, geom_cfg)
-    cells = _collect_cells(district)
+def _rebuild_exp2_from_csv(thread_sweep: list[int]) -> dict:
+  """Reconstruct Experiment 2 summary from existing b2_thermal_crossover_raw.csv."""
+  print(f'\n=== Rebuilding Experiment 2 summary from {THERMAL_CROSS_CSV.name} ===')
+  rows = _load_csv_rows(THERMAL_CROSS_CSV)
+  max_t = thread_sweep[-1]
+  seen: list[tuple[str, int, int]] = []
+  for r in rows:
+    key = (r['scale_label'], int(r['factor']), int(r['n_cells']))
+    if key not in seen:
+      seen.append(key)
+  crossover_summary: dict[str, dict] = {}
+  for label, factor, n_cells in seen:
+    crossover_summary[label] = {'n_cells': n_cells, 'factor': factor, 'forced_omp': {}}
+    t1_proc = 0.0
+    t1_tot = 0.0
+    for nt in thread_sweep:
+      sub = [
+        r for r in rows
+        if r['scale_label'] == label and r['mode'] == 'forced_threshold_1' and int(r['threads']) == nt
+      ]
+      if not sub:
+        continue
+      proc_stats = _stats([float(r['T_proc_cpp_s']) for r in sub])
+      tot_stats = _stats([float(r['T_total_s']) for r in sub])
+      if nt == 1:
+        t1_proc = proc_stats['median_s']
+        t1_tot = tot_stats['median_s']
+      crossover_summary[label]['forced_omp'][str(nt)] = {
+        'T_proc_cpp_s': proc_stats,
+        'T_total_s': tot_stats,
+        'speedup_proc': _parallel_metrics(t1_proc, proc_stats['median_s'], nt),
+        'speedup_total': _parallel_metrics(t1_tot, tot_stats['median_s'], nt),
+      }
+    sub_auto = [
+      r for r in rows
+      if r['scale_label'] == label and r['mode'] == 'auto_threshold_0' and int(r['threads']) == max_t
+    ]
+    if sub_auto:
+      auto_proc = _stats([float(r['T_proc_cpp_s']) for r in sub_auto])
+      auto_tot = _stats([float(r['T_total_s']) for r in sub_auto])
+      crossover_summary[label]['auto_threshold_max_t'] = {
+        'threads': max_t,
+        'T_proc_cpp_s': auto_proc,
+        'T_total_s': auto_tot,
+        'speedup_proc': _parallel_metrics(t1_proc, auto_proc['median_s'], max_t),
+        'speedup_total': _parallel_metrics(t1_tot, auto_tot['median_s'], max_t),
+      }
+  return crossover_summary
 
+
+def _measure_local_python_view(sizes: tuple[str, ...] = ('base', 'medium'), n_reps: int = 3) -> dict[str, float]:
+  """Measure T_Python of View on the exact same CPU."""
+  print('\n=== Measuring local T_Python for View (same-CPU G_lang) ===')
+  out: dict[str, float] = {}
+  for sz in sizes:
+    inputs = load_practice_inputs(sky_model='isotropic', problem_size=sz)
+    district = inputs.geometry_radiation.district
+    cfg = replace(inputs.geometry_radiation.geometry, verbose=False, save_outputs=False)
+    cells = _collect_cells(district)
     vals = []
     for rep in range(-1, n_reps):
-      _clear_rad_outputs(cells)
+      _clear_view_outputs(district, cells)
       gc.collect()
       t0 = time.perf_counter()
-      run_hipatia_rad(
-        district=district,
-        beam_rad_mode=rad_cfg.beam_rad_mode,
-        sky_model=rad_cfg.sky_model,
-        min_solar_elevation=rad_cfg.min_solar_elevation,
-        save_global_irradiance=False,
-        output_path=rad_cfg.output_path,
-        verbose=False,
+      run_hipatia_view(
+        district,
+        cfg.resolution,
+        cfg.max_distance,
+        cfg.dist_tol,
+        cfg.vf_limit,
+        False,
+        cfg.output_path,
+        False,
       )
       elapsed = time.perf_counter() - t0
       if rep >= 0:
         vals.append(elapsed)
     med = float(statistics.median(vals))
-    out[sky] = round(med, 6)
-    print(f'  [Rad Python base | {sky}] T_Python median = {med:.4f}s')
-    _clear_rad_outputs(cells)
+    out[sz] = round(med, 6)
+    print(f'  [View Python | {sz}] T_Python median = {med:.4f}s')
+    _clear_view_outputs(district, cells)
     del inputs, district, cells
     gc.collect()
   return out
+
+
+def _measure_local_python_rad(sizes: tuple[str, ...] = ('base',), n_reps: int = 3) -> dict[str, dict[str, float]]:
+  """Measure T_Python of Rad locally so G_lang uses the exact same CPU."""
+  print(f'\n=== Measuring local T_Python for Rad ({", ".join(sizes)}) for strict same-CPU G_lang ===')
+  out: dict[str, dict[str, float]] = {}
+  for sz in sizes:
+    out[sz] = {}
+    for sky in ('isotropic', 'anisotropic'):
+      inputs = load_practice_inputs(sky_model=sky, problem_size=sz)
+      district = inputs.geometry_radiation.district
+      geom_cfg = replace(inputs.geometry_radiation.geometry, verbose=False, save_outputs=False)
+      rad_cfg = replace(inputs.geometry_radiation.radiation, verbose=False, save_outputs=False)
+      geometry_model.run_geometry_model(district, geom_cfg)
+      cells = _collect_cells(district)
+
+      vals = []
+      for rep in range(-1, n_reps):
+        _clear_rad_outputs(cells)
+        gc.collect()
+        t0 = time.perf_counter()
+        run_hipatia_rad(
+          district=district,
+          beam_rad_mode=rad_cfg.beam_rad_mode,
+          sky_model=rad_cfg.sky_model,
+          min_solar_elevation=rad_cfg.min_solar_elevation,
+          save_global_irradiance=False,
+          output_path=rad_cfg.output_path,
+          verbose=False,
+        )
+        elapsed = time.perf_counter() - t0
+        if rep >= 0:
+          vals.append(elapsed)
+      med = float(statistics.median(vals))
+      out[sz][sky] = round(med, 6)
+      print(f'  [Rad Python {sz} | {sky}] T_Python median = {med:.4f}s')
+      _clear_rad_outputs(cells)
+      _clear_view_outputs(district, cells)
+      del inputs, district, cells
+      gc.collect()
+  return out
+
+
+def _measure_local_python_thermal(
+    sizes: tuple[str, ...] = ('base', 'medium', 'large', 'xlarge'),
+    n_reps: int = 3,
+) -> dict[str, dict[str, float]]:
+  """Measure T_Python of Thermal locally across scales for strict same-CPU G_lang."""
+  print('\n=== Measuring local T_Python for Thermal (same-CPU G_lang) ===')
+  out: dict[str, dict[str, float]] = {'isotropic': {}, 'anisotropic': {}}
+  for sky in ('isotropic', 'anisotropic'):
+    arrays_base, meta_base = load_coupling_inputs(Path(DEFAULT_THERMAL_ROOT) / sky / 'input', verify=True)
+    for sz in sizes:
+      factor = PROBLEM_SIZES[sz]['thermal_factor']
+      arr, meta = (arrays_base, meta_base) if factor == 1 else _scale_thermal_inputs(arrays_base, meta_base, factor)
+      th_input = ThermalInput(arrays=arr, metadata=meta)
+      vals = []
+      for rep in range(-1, n_reps):
+        gc.collect()
+        t0 = time.perf_counter()
+        res_py = run_hipatia_thermal(th_input)
+        elapsed = time.perf_counter() - t0
+        del res_py
+        gc.collect()
+        if rep >= 0:
+          vals.append(elapsed)
+      med = float(statistics.median(vals))
+      out[sky][sz] = round(med, 6)
+      print(f'  [Thermal Python {sky:11s} | {sz:6s}] T_Python median = {med:.4f}s')
+      if factor > 1:
+        del arr, th_input
+        gc.collect()
+  return out
+
+
+def _ts() -> str:
+  return time.strftime('[%H:%M:%S]')
+
+
+def _flush_strong_csv(raw_rows: list[dict]) -> None:
+  if not raw_rows:
+    return
+  STRONG_GUSTAFSON_CSV.parent.mkdir(parents=True, exist_ok=True)
+  tmp_path = STRONG_GUSTAFSON_CSV.with_suffix('.csv.tmp')
+  with tmp_path.open('w', newline='', encoding='utf-8') as f:
+    w = csv.DictWriter(f, fieldnames=list(raw_rows[0].keys()))
+    w.writeheader()
+    w.writerows(raw_rows)
+  tmp_path.replace(STRONG_GUSTAFSON_CSV)
+
+
+def _save_payload_checkpoint(payload: dict) -> None:
+  OUTPUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+  tmp_path = OUTPUT_JSON.with_suffix('.json.tmp')
+  tmp_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding='utf-8')
+  tmp_path.replace(OUTPUT_JSON)
 
 
 def run_exp3_strong_and_gustafson(
     thread_sweep: list[int],
     n_reps: int,
     ram_gib: float,
+    cpu_model: str,
+    phys_cores: int,
+    payload: dict | None = None,
 ) -> dict:
   """Experiment 3: Full 2D Amdahl x Gustafson scaling across View, Rad, and Thermal."""
-  print('\n=== Experiment 3: 2D Strong Scaling (Amdahl) x Size Scaling (Gustafson) ===')
+  print(f'\n{_ts()} === Experiment 3: 2D Strong Scaling (Amdahl) x Size Scaling (Gustafson) ===')
   include_vr_xlarge = ram_gib >= 14.0
   vr_sizes = ('base', 'medium', 'large', 'xlarge') if include_vr_xlarge else ('base', 'medium', 'large')
   th_sizes = ('base', 'medium', 'large', 'xlarge')
+  rad_xlarge_threads = sorted({1, 6, phys_cores, 12, thread_sweep[-1]} & set(thread_sweep))
 
-  view_py = json.loads(VIEW_PY_PROFILE.read_text(encoding='utf-8')) if VIEW_PY_PROFILE.exists() else None
-  th_py = json.loads(THERMAL_PY_PROFILE.read_text(encoding='utf-8')) if THERMAL_PY_PROFILE.exists() else None
-  rad_py_base_local = _measure_local_python_rad_base(n_reps=3)
+  prev_exp3 = (payload or {}).get('exp3_strong_gustafson', {})
+  prev_local = prev_exp3.get('local_python_same_cpu_s')
+  resume_from_checkpoint = (
+    isinstance(prev_local, dict)
+    and (payload or {}).get('cpu_model') == cpu_model
+    and STRONG_GUSTAFSON_CSV.exists()
+  )
+  if isinstance(prev_local, dict) and (payload or {}).get('cpu_model') == cpu_model:
+    view_py_local = prev_local['view']
+    rad_py_local = prev_local['rad']
+    th_py_local = prev_local['thermal']
+    print(f'{_ts()} Reusing local T_Python baseline from {OUTPUT_JSON.name} for {cpu_model}.')
+  else:
+    view_py = json.loads(VIEW_PY_PROFILE.read_text(encoding='utf-8')) if VIEW_PY_PROFILE.exists() else None
+    rad_py = json.loads(RAD_PY_PROFILE.read_text(encoding='utf-8')) if RAD_PY_PROFILE.exists() else None
+    th_py = json.loads(THERMAL_PY_PROFILE.read_text(encoding='utf-8')) if THERMAL_PY_PROFILE.exists() else None
 
-  raw_rows: list[dict] = []
-  results: dict[str, dict] = {
-    'view': {},
-    'rad': {'isotropic': {}, 'anisotropic': {}},
-    'thermal': {'isotropic': {}, 'anisotropic': {}},
-    'local_python_rad_base_s': rad_py_base_local,
-    'vr_xlarge_executed': include_vr_xlarge,
-  }
+    if view_py and view_py.get('cpu_model') == cpu_model:
+      view_py_local = {
+        sz: round(float(view_py['sizes'][sz]['summary_verbose_false']['total']['median_s']), 6)
+        for sz in ('base', 'medium')
+        if sz in view_py.get('sizes', {})
+      }
+    else:
+      view_py_local = _measure_local_python_view(('base', 'medium'), n_reps=3)
+
+    if rad_py and rad_py.get('cpu_model') == cpu_model:
+      rad_py_local = _measure_local_python_rad(('base',), n_reps=3)
+      rad_py_local['medium'] = {
+        sky: round(float(rad_py['sizes']['medium'][sky]['summary_verbose_false']['total']['median_s']), 6)
+        for sky in ('isotropic', 'anisotropic')
+      }
+    else:
+      rad_py_local = _measure_local_python_rad(('base', 'medium'), n_reps=3)
+
+    if th_py and th_py.get('cpu_model') == cpu_model:
+      th_py_local = {
+        sky: {
+          sz: round(float(th_py['sizes'][sz][sky]['total']['median_s']), 6)
+          for sz in th_sizes
+          if sz in th_py.get('sizes', {}) and sky in th_py['sizes'][sz]
+        }
+        for sky in ('isotropic', 'anisotropic')
+      }
+    else:
+      th_py_local = _measure_local_python_thermal(th_sizes, n_reps=3)
+
+  if resume_from_checkpoint:
+    raw_rows: list[dict] = _load_csv_rows(STRONG_GUSTAFSON_CSV)
+    results: dict[str, dict] = {
+      'view': dict(prev_exp3.get('view', {})),
+      'rad': {
+        'isotropic': dict(prev_exp3.get('rad', {}).get('isotropic', {})),
+        'anisotropic': dict(prev_exp3.get('rad', {}).get('anisotropic', {})),
+      },
+      'thermal': {
+        'isotropic': dict(prev_exp3.get('thermal', {}).get('isotropic', {})),
+        'anisotropic': dict(prev_exp3.get('thermal', {}).get('anisotropic', {})),
+      },
+      'local_python_same_cpu_s': {
+        'view': view_py_local,
+        'rad': rad_py_local,
+        'thermal': th_py_local,
+      },
+      'local_python_rad_base_s': rad_py_local['base'],
+      'rad_xlarge_threads': rad_xlarge_threads,
+      'vr_xlarge_executed': include_vr_xlarge,
+    }
+    print(f'{_ts()} Resuming Exp 3 from checkpoint ({len(raw_rows)} raw rows loaded).')
+  else:
+    raw_rows = []
+    results = {
+      'view': {},
+      'rad': {'isotropic': {}, 'anisotropic': {}},
+      'thermal': {'isotropic': {}, 'anisotropic': {}},
+      'local_python_same_cpu_s': {
+        'view': view_py_local,
+        'rad': rad_py_local,
+        'thermal': th_py_local,
+      },
+      'local_python_rad_base_s': rad_py_local['base'],
+      'rad_xlarge_threads': rad_xlarge_threads,
+      'vr_xlarge_executed': include_vr_xlarge,
+    }
+  if payload is not None:
+    payload['exp3_strong_gustafson'] = results
+    _save_payload_checkpoint(payload)
 
   # 1) Hipatia View (base, medium, large[, xlarge])
   print('\n--- Strong & Size Scaling: Hipatia View ---')
   for sz in vr_sizes:
+    if (
+      len(results['view'].get(sz, {}).get('threads', {})) == len(thread_sweep)
+      and any(r['model'] == 'view' and r['size'] == sz for r in raw_rows)
+    ):
+      print(f'  {_ts()} [View | {sz:6s}] SKIPPED (already complete in checkpoint).')
+      continue
+    raw_rows = [r for r in raw_rows if not (r['model'] == 'view' and r['size'] == sz)]
     inputs = load_practice_inputs(sky_model='isotropic', problem_size=sz)
     district = inputs.geometry_radiation.district
     cfg = replace(inputs.geometry_radiation.geometry, verbose=False, save_outputs=False)
     cells = _collect_cells(district)
     dims = {'n_surfaces': len(district.urban_surfaces), 'n_cells': len(cells)}
 
-    t_py_med = None
-    if view_py and sz in view_py.get('sizes', {}):
-      t_py_med = float(view_py['sizes'][sz]['summary_verbose_false']['total']['median_s'])
+    t_py_med = view_py_local.get(sz)
 
     results['view'][sz] = {'dimensions': dims, 'T_Python_same_cpu_s': t_py_med, 'threads': {}}
     t1_proc = 0.0
@@ -583,11 +872,14 @@ def run_exp3_strong_and_gustafson(
       entry['speedup_total'] = _parallel_metrics(t1_tot, entry['T_total_s']['median_s'], nt)
       results['view'][sz]['threads'][str(nt)] = entry
       print(
-        f'  [View | {sz:6s} | {nt:2d}T] pack={entry["T_pack_s"]["median_s"]:.4f}s, '
+        f'  {_ts()} [View | {sz:6s} | {nt:2d}T] pack={entry["T_pack_s"]["median_s"]:.4f}s, '
         f'PROC={entry["T_proc_cpp_s"]["median_s"]:.4f}s (S_proc={entry["speedup_proc"]["S_N"]:.2f}x), '
         f'TOT={entry["T_total_s"]["median_s"]:.4f}s (S_tot={entry["speedup_total"]["S_N"]:.2f}x)'
       )
 
+    _flush_strong_csv(raw_rows)
+    if payload is not None:
+      _save_payload_checkpoint(payload)
     _clear_view_outputs(district, cells)
     del inputs, district, cells
     gc.collect()
@@ -596,6 +888,17 @@ def run_exp3_strong_and_gustafson(
   print('\n--- Strong & Size Scaling: Hipatia Rad ---')
   for sky in ('isotropic', 'anisotropic'):
     for sz in vr_sizes:
+      nt_list = rad_xlarge_threads if sz == 'xlarge' else thread_sweep
+      if (
+        len(results['rad'][sky].get(sz, {}).get('threads', {})) == len(nt_list)
+        and any(r['model'] == 'rad' and r['sky_model'] == sky and r['size'] == sz for r in raw_rows)
+      ):
+        print(f'  {_ts()} [Rad {sky:11s} | {sz:6s}] SKIPPED (already complete in checkpoint).')
+        continue
+      raw_rows = [
+        r for r in raw_rows
+        if not (r['model'] == 'rad' and r['sky_model'] == sky and r['size'] == sz)
+      ]
       inputs = load_practice_inputs(sky_model=sky, problem_size=sz)
       district = inputs.geometry_radiation.district
       geom_cfg = replace(inputs.geometry_radiation.geometry, verbose=False, save_outputs=False)
@@ -609,12 +912,12 @@ def run_exp3_strong_and_gustafson(
         'n_timesteps': int(len(district.boundaries_weather_data['beam_horiz'])),
       }
 
-      t_py_med = rad_py_base_local[sky] if sz == 'base' else None
+      t_py_med = rad_py_local.get(sz, {}).get(sky)
       results['rad'][sky][sz] = {'dimensions': dims, 'T_Python_same_cpu_s': t_py_med, 'threads': {}}
       t1_proc = 0.0
       t1_tot = 0.0
 
-      for nt in thread_sweep:
+      for nt in nt_list:
         runs = []
         for rep in range(-1, n_reps):
           _clear_rad_outputs(cells)
@@ -673,11 +976,14 @@ def run_exp3_strong_and_gustafson(
         entry['speedup_total'] = _parallel_metrics(t1_tot, entry['T_total_s']['median_s'], nt)
         results['rad'][sky][sz]['threads'][str(nt)] = entry
         print(
-          f'  [Rad {sky:11s} | {sz:6s} | {nt:2d}T] pack={entry["T_pack_s"]["median_s"]:.4f}s, '
+          f'  {_ts()} [Rad {sky:11s} | {sz:6s} | {nt:2d}T] pack={entry["T_pack_s"]["median_s"]:.4f}s, '
           f'PROC={entry["T_proc_cpp_s"]["median_s"]:.4f}s (S_proc={entry["speedup_proc"]["S_N"]:.2f}x, '
           f'E={entry["speedup_proc"]["E_N"]:.2f})'
         )
 
+      _flush_strong_csv(raw_rows)
+      if payload is not None:
+        _save_payload_checkpoint(payload)
       _clear_view_outputs(district, cells)
       del inputs, district, cells
       gc.collect()
@@ -687,6 +993,16 @@ def run_exp3_strong_and_gustafson(
   for sky in ('isotropic', 'anisotropic'):
     arrays_base, meta_base = load_coupling_inputs(Path(DEFAULT_THERMAL_ROOT) / sky / 'input', verify=True)
     for sz in th_sizes:
+      if (
+        'auto_production' in results['thermal'][sky].get(sz, {})
+        and any(r['model'] == 'thermal' and r['sky_model'] == sky and r['size'] == sz for r in raw_rows)
+      ):
+        print(f'  {_ts()} [Thermal {sky:11s} | {sz:6s}] SKIPPED (already complete in checkpoint).')
+        continue
+      raw_rows = [
+        r for r in raw_rows
+        if not (r['model'] == 'thermal' and r['sky_model'] == sky and r['size'] == sz)
+      ]
       factor = PROBLEM_SIZES[sz]['thermal_factor']
       if factor == 1:
         arr, meta = arrays_base, meta_base
@@ -697,9 +1013,7 @@ def run_exp3_strong_and_gustafson(
         'n_cells': int(len(arr['emissivity'])),
         'n_steps': int(len(arr['outdoor_air_temperature'])),
       }
-      t_py_med = None
-      if th_py and sz in th_py.get('sizes', {}) and sky in th_py['sizes'][sz]:
-        t_py_med = float(th_py['sizes'][sz][sky]['total']['median_s'])
+      t_py_med = th_py_local.get(sky, {}).get(sz)
 
       results['thermal'][sky][sz] = {'dimensions': dims, 'T_Python_same_cpu_s': t_py_med, 'threads': {}}
       t1_proc = 0.0
@@ -741,9 +1055,9 @@ def run_exp3_strong_and_gustafson(
               'stage5_s': 0.0,
             })
 
-        # 1 instrumented pass for stage breakdown at 1T, 6T, max_T
+        # 1 instrumented pass for stage breakdown at key physical/logical thread counts
         stage_bd = None
-        if nt in (1, 6, thread_sweep[-1]):
+        if nt in {1, 6, phys_cores, 12, thread_sweep[-1]}:
           out_st = thermal_model._run_thermal_native(
             th_input, num_threads=nt, collect_stage_timings=True, spatial_threshold=0
           )
@@ -776,7 +1090,7 @@ def run_exp3_strong_and_gustafson(
         entry['speedup_total'] = _parallel_metrics(t1_tot, entry['T_total_s']['median_s'], nt)
         results['thermal'][sky][sz]['threads'][str(nt)] = entry
         print(
-          f'  [Thermal {sky:11s} | {sz:6s} | {nt:2d}T] pack={entry["T_pack_s"]["median_s"]:.4f}s, '
+          f'  {_ts()} [Thermal {sky:11s} | {sz:6s} | {nt:2d}T] pack={entry["T_pack_s"]["median_s"]:.4f}s, '
           f'PROC={entry["T_proc_cpp_s"]["median_s"]:.4f}s (S_proc={entry["speedup_proc"]["S_N"]:.2f}x, '
           f'E={entry["speedup_proc"]["E_N"]:.2f})'
         )
@@ -809,21 +1123,20 @@ def run_exp3_strong_and_gustafson(
         'S_total_vs_1T': auto_sp_tot,
       }
       print(
-        f'  [Thermal {sky:11s} | {sz:6s} | AUTO] '
+        f'  {_ts()} [Thermal {sky:11s} | {sz:6s} | AUTO] '
         f'PROC={auto_proc["median_s"]:.4f}s (S_proc={auto_sp_proc:.2f}x), '
         f'TOT={auto_tot["median_s"]:.4f}s (S_tot={auto_sp_tot:.2f}x)'
       )
 
+      _flush_strong_csv(raw_rows)
+      if payload is not None:
+        _save_payload_checkpoint(payload)
       if factor > 1:
         del arr, th_input
         gc.collect()
 
   if raw_rows:
-    STRONG_GUSTAFSON_CSV.parent.mkdir(parents=True, exist_ok=True)
-    with STRONG_GUSTAFSON_CSV.open('w', newline='', encoding='utf-8') as f:
-      w = csv.DictWriter(f, fieldnames=list(raw_rows[0].keys()))
-      w.writeheader()
-      w.writerows(raw_rows)
+    _flush_strong_csv(raw_rows)
     print(f'Saved Strong & Gustafson CSV -> {STRONG_GUSTAFSON_CSV}')
 
   return results
@@ -841,6 +1154,8 @@ def generate_plots(payload: dict) -> list[str]:
 
   cpu_lbl = payload.get('cpu_model', 'CPU')
   thread_sweep = payload.get('thread_sweep', [1, 2, 4, 6, 8, 12])
+  phys_cores = int(payload.get('physical_cores', 6))
+  vr_xlarge = bool(payload.get('exp3_strong_gustafson', {}).get('vr_xlarge_executed', False))
   max_t = thread_sweep[-1]
 
   # ── Plot 1: View Schedules Boxplot ────────────────────────────────────────
@@ -888,8 +1203,10 @@ def generate_plots(payload: dict) -> list[str]:
   if STRONG_GUSTAFSON_CSV.exists():
     rows = _load_csv_rows(STRONG_GUSTAFSON_CSV)
     fig, axes = plt.subplots(2, 2, figsize=(14, 9.5), dpi=160)
+    view_sz = 'xlarge' if vr_xlarge else 'large'
+    view_title = 'Hipatia View (xlarge, N=11.328)' if vr_xlarge else 'Hipatia View (large, N=5.664)'
     panels = [
-      ('view', 'isotropic', 'large', 'Hipatia View (large, N=5.664)'),
+      ('view', 'isotropic', view_sz, view_title),
       ('rad', 'isotropic', 'large', 'Hipatia Rad Isótropo (large, N=5.664)'),
       ('rad', 'anisotropic', 'large', 'Hipatia Rad Anisótropo (large, N=5.664)'),
       ('thermal', 'isotropic', 'xlarge', 'Hipatia Thermal Isótropo (xlarge, N_th=3.050)'),
@@ -942,9 +1259,17 @@ def generate_plots(payload: dict) -> list[str]:
     # Panel A: Thermal spatial crossover S_N vs N_th
     scales = sorted({(int(r['n_cells']), r['scale_label']) for r in c_rows})
     n_cells_list = [x[0] for x in scales]
-    for nt_plot, color, marker in [(4, '#5cb85c', '^'), (6, '#2b7bba', 'o'), (max_t, '#d9534f', 's')]:
-      if nt_plot not in thread_sweep:
+    crossover_series = [
+      (4, '#5cb85c', '^'),
+      (6, '#2b7bba', 'o'),
+      (phys_cores, '#9467bd', 'P'),
+      (max_t, '#d9534f', 's'),
+    ]
+    seen_nt: set[int] = set()
+    for nt_plot, color, marker in crossover_series:
+      if nt_plot not in thread_sweep or nt_plot in seen_nt:
         continue
+      seen_nt.add(nt_plot)
       sn_forced = []
       for nc, _ in scales:
         t1 = statistics.median([
@@ -956,7 +1281,8 @@ def generate_plots(payload: dict) -> list[str]:
           if int(r['n_cells']) == nc and int(r['threads']) == nt_plot and r['mode'] == 'forced_threshold_1'
         ])
         sn_forced.append(t1 / tn)
-      ax1.plot(n_cells_list, sn_forced, marker=marker, color=color, linewidth=2.0, label=f'OpenMP forzado ({nt_plot}T)')
+      lbl = f'OpenMP forzado ({nt_plot}T físicos)' if nt_plot == phys_cores else f'OpenMP forzado ({nt_plot}T)'
+      ax1.plot(n_cells_list, sn_forced, marker=marker, color=color, linewidth=2.0, label=lbl)
 
     # Also plot auto_threshold=0 at max_t
     sn_auto = []
@@ -1022,7 +1348,7 @@ def generate_plots(payload: dict) -> list[str]:
   if STRONG_GUSTAFSON_CSV.exists():
     rows = _load_csv_rows(STRONG_GUSTAFSON_CSV)
     fig, axes = plt.subplots(1, 3, figsize=(15.5, 5.2), dpi=160)
-    t_show = [t for t in (1, 6, max_t) if t in thread_sweep]
+    t_show = sorted({1, 6, phys_cores, max_t} & set(thread_sweep))
 
     # View large
     ax = axes[0]
@@ -1113,7 +1439,8 @@ def main() -> None:
   cpu_model = _detect_cpu_model()
   ram_gib = _detect_total_ram_gib()
   thread_sweep = _detect_thread_sweep()
-  print(f'Host CPU: {cpu_model} | RAM: {ram_gib:.2f} GiB | Thread sweep: {thread_sweep}')
+  phys_cores, logical_threads, topo_desc = _detect_topology()
+  print(f'Host CPU: {cpu_model} ({topo_desc}) | RAM: {ram_gib:.2f} GiB | Thread sweep: {thread_sweep}')
 
   if OUTPUT_JSON.exists():
     payload = json.loads(OUTPUT_JSON.read_text(encoding='utf-8'))
@@ -1122,6 +1449,9 @@ def main() -> None:
 
   payload['phase'] = 'B2_OpenMP_CPU_Study'
   payload['cpu_model'] = cpu_model
+  payload['physical_cores'] = phys_cores
+  payload['logical_threads'] = logical_threads
+  payload['topology_description'] = topo_desc
   payload['ram_gib'] = round(ram_gib, 2)
   payload['thread_sweep'] = thread_sweep
   payload['warmup_runs'] = 1
@@ -1131,11 +1461,19 @@ def main() -> None:
   run_all = not (args.only_schedules or args.only_crossover or args.only_scaling or args.plots_only)
 
   if run_all or args.only_schedules:
-    payload['exp1_view_schedules'] = run_exp1_view_schedules(thread_sweep, args.reps)
+    payload['exp1_view_schedules'] = run_exp1_view_schedules(thread_sweep, args.reps, phys_cores)
+  elif 'exp1_view_schedules' not in payload and VIEW_SCHED_CSV.exists():
+    payload['exp1_view_schedules'] = _rebuild_exp1_from_csv(thread_sweep, phys_cores)
+
   if run_all or args.only_crossover:
     payload['exp2_thermal_crossover'] = run_exp2_thermal_crossover(thread_sweep, args.reps)
+  elif 'exp2_thermal_crossover' not in payload and THERMAL_CROSS_CSV.exists():
+    payload['exp2_thermal_crossover'] = _rebuild_exp2_from_csv(thread_sweep)
+
   if run_all or args.only_scaling:
-    payload['exp3_strong_gustafson'] = run_exp3_strong_and_gustafson(thread_sweep, args.reps, ram_gib)
+    payload['exp3_strong_gustafson'] = run_exp3_strong_and_gustafson(
+      thread_sweep, args.reps, ram_gib, cpu_model, phys_cores, payload
+    )
 
   payload['plots'] = generate_plots(payload)
 

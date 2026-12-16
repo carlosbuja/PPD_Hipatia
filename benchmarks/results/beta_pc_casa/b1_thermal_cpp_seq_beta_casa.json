@@ -1,0 +1,1835 @@
+{
+  "phase": "B1_Hito_1_3_Thermal_Cpp17_Sequential",
+  "cpu_model": "AMD Ryzen 5 3600 6-Core Processor",
+  "openblas_num_threads": "1",
+  "stage3_micro_verification": {
+    "isotropic": {
+      "snapshot_path": "/home/pc-home/hipatia-ppd/.oracle_snapshots/thermal/base_thermal_isotropic_snapshot.npz",
+      "dimensions": {
+        "n_steps": 8761,
+        "n_cells": 61
+      },
+      "numeric_checks": {
+        "surface_temperature_indoor": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 8.633094239485217e-13,
+          "max_abs_idx": [
+            2561,
+            38
+          ],
+          "max_rel_err": 4.6048825705818755e-14,
+          "max_rel_idx": [
+            2561,
+            38
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_temperature_outdoor": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 2.4868995751603507e-13,
+          "max_abs_idx": [
+            3433,
+            30
+          ],
+          "max_rel_err": 1.6894756673910334e-14,
+          "max_rel_idx": [
+            1063,
+            19
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_heat_flux_indoor": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 1.7053025658242404e-12,
+          "max_abs_idx": [
+            2562,
+            38
+          ],
+          "max_rel_err": 1.6966888750119345e-08,
+          "max_rel_idx": [
+            4660,
+            24
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_heat_flux_outdoor": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 4.888534022029489e-12,
+          "max_abs_idx": [
+            3433,
+            30
+          ],
+          "max_rel_err": 8.56379604927331e-09,
+          "max_rel_idx": [
+            3784,
+            50
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_radiant_heat_flux": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 9.663381206337363e-13,
+          "max_abs_idx": [
+            5415,
+            13
+          ],
+          "max_rel_err": 1.6996550664769303e-08,
+          "max_rel_idx": [
+            4680,
+            53
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_long_radiant_heat_flux": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 9.663381206337363e-13,
+          "max_abs_idx": [
+            5415,
+            13
+          ],
+          "max_rel_err": 1.6996550664769303e-08,
+          "max_rel_idx": [
+            4680,
+            53
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_radiosity": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 1.7053025658242404e-12,
+          "max_abs_idx": [
+            5535,
+            45
+          ],
+          "max_rel_err": 3.4307757015570305e-15,
+          "max_rel_idx": [
+            3574,
+            45
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "number_iterations": {
+          "shape": [
+            8761
+          ],
+          "dtype": "int32",
+          "atol": 1,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "convergence_indoor": {
+          "shape": [
+            8761
+          ],
+          "dtype": "bool",
+          "atol": 0.0,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "convergence_outdoor": {
+          "shape": [
+            8761
+          ],
+          "dtype": "bool",
+          "atol": 0.0,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        }
+      },
+      "total_nan_count": 0,
+      "total_inf_count": 0,
+      "passed": true
+    },
+    "anisotropic": {
+      "snapshot_path": "/home/pc-home/hipatia-ppd/.oracle_snapshots/thermal/base_thermal_anisotropic_snapshot.npz",
+      "dimensions": {
+        "n_steps": 8761,
+        "n_cells": 61
+      },
+      "numeric_checks": {
+        "surface_temperature_indoor": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 9.130474154517287e-13,
+          "max_abs_idx": [
+            3713,
+            58
+          ],
+          "max_rel_err": 4.783391596434466e-14,
+          "max_rel_idx": [
+            3714,
+            58
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_temperature_outdoor": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 2.948752353404416e-13,
+          "max_abs_idx": [
+            5855,
+            35
+          ],
+          "max_rel_err": 1.7114107337332354e-14,
+          "max_rel_idx": [
+            1063,
+            53
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_heat_flux_indoor": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 1.8474111129762605e-12,
+          "max_abs_idx": [
+            3713,
+            58
+          ],
+          "max_rel_err": 8.895233623623406e-09,
+          "max_rel_idx": [
+            8726,
+            2
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_heat_flux_outdoor": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 5.8548721426632255e-12,
+          "max_abs_idx": [
+            5854,
+            35
+          ],
+          "max_rel_err": 8.892968406054942e-10,
+          "max_rel_idx": [
+            5725,
+            7
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_radiant_heat_flux": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 7.958078640513122e-13,
+          "max_abs_idx": [
+            4840,
+            13
+          ],
+          "max_rel_err": 2.0635846349161265e-08,
+          "max_rel_idx": [
+            7441,
+            28
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_long_radiant_heat_flux": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 7.958078640513122e-13,
+          "max_abs_idx": [
+            4840,
+            13
+          ],
+          "max_rel_err": 2.0635846349161265e-08,
+          "max_rel_idx": [
+            7441,
+            28
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "surface_radiosity": {
+          "shape": [
+            8761,
+            61
+          ],
+          "dtype": "float64",
+          "atol": 1e-08,
+          "rtol": 1e-09,
+          "max_abs_err": 1.9895196601282805e-12,
+          "max_abs_idx": [
+            5855,
+            35
+          ],
+          "max_rel_err": 4.4392239935031716e-15,
+          "max_rel_idx": [
+            5855,
+            35
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "number_iterations": {
+          "shape": [
+            8761
+          ],
+          "dtype": "int32",
+          "atol": 1,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "convergence_indoor": {
+          "shape": [
+            8761
+          ],
+          "dtype": "bool",
+          "atol": 0.0,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        },
+        "convergence_outdoor": {
+          "shape": [
+            8761
+          ],
+          "dtype": "bool",
+          "atol": 0.0,
+          "rtol": 0.0,
+          "max_abs_err": 0.0,
+          "max_abs_idx": [
+            0
+          ],
+          "max_rel_err": 0.0,
+          "max_rel_idx": [
+            0
+          ],
+          "exceed_count": 0,
+          "first_diverging_index": null,
+          "nan_count": 0,
+          "inf_count": 0,
+          "passed": true
+        }
+      },
+      "total_nan_count": 0,
+      "total_inf_count": 0,
+      "passed": true
+    }
+  },
+  "sizes": {
+    "base": {
+      "isotropic": {
+        "dimensions": {
+          "n_cells": 61,
+          "n_steps": 8761
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 5,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.000204,
+            "T_proc_cpp_s": 0.103148,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.104317,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000208,
+            "wall_total_s": 0.10434
+          },
+          {
+            "T_pack_in_s": 0.000196,
+            "T_proc_cpp_s": 0.113444,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.114618,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.0002,
+            "wall_total_s": 0.114639
+          },
+          {
+            "T_pack_in_s": 0.000196,
+            "T_proc_cpp_s": 0.100889,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.10224,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.0002,
+            "wall_total_s": 0.102268
+          },
+          {
+            "T_pack_in_s": 0.000292,
+            "T_proc_cpp_s": 0.118032,
+            "T_unpack_out_s": 5e-06,
+            "T_total_s": 0.119474,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000297,
+            "wall_total_s": 0.119499
+          },
+          {
+            "T_pack_in_s": 0.000218,
+            "T_proc_cpp_s": 0.105515,
+            "T_unpack_out_s": 5e-06,
+            "T_total_s": 0.107372,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000223,
+            "wall_total_s": 0.107395
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.000204,
+            "mean_s": 0.000221,
+            "min_s": 0.000196,
+            "max_s": 0.000292
+          },
+          "T_proc_cpp_s": {
+            "median_s": 0.105515,
+            "mean_s": 0.108205,
+            "min_s": 0.100889,
+            "max_s": 0.118032
+          },
+          "T_unpack_out_s": {
+            "median_s": 4e-06,
+            "mean_s": 4e-06,
+            "min_s": 4e-06,
+            "max_s": 5e-06
+          },
+          "T_pack_s": {
+            "median_s": 0.000208,
+            "mean_s": 0.000226,
+            "min_s": 0.0002,
+            "max_s": 0.000297
+          },
+          "T_total_s": {
+            "median_s": 0.107372,
+            "mean_s": 0.109604,
+            "min_s": 0.10224,
+            "max_s": 0.119474
+          },
+          "wall_total_s": {
+            "median_s": 0.107395,
+            "mean_s": 0.109628,
+            "min_s": 0.102268,
+            "max_s": 0.119499
+          }
+        },
+        "cpp_stage_breakdown_instrumented": {
+          "T_proc_cpp_s": 0.109795,
+          "T_precompute_cpp_s": 0.000161,
+          "T_convolution_cpp_s": 0.031718,
+          "T_longwave_cpp_s": 0.048165,
+          "T_surface_balance_cpp_s": 0.010823,
+          "T_convergence_cpp_s": 0.010223
+        },
+        "official_thermal_validation_10_10": {
+          "passed": true,
+          "checks": {
+            "thermal.surface_temperature_indoor": {
+              "passed": true,
+              "max_abs_error": 8.952838470577262e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_temperature_outdoor": {
+              "passed": true,
+              "max_abs_error": 2.3803181647963356e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_indoor": {
+              "passed": true,
+              "max_abs_error": 1.7905676941154525e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_outdoor": {
+              "passed": true,
+              "max_abs_error": 4.774847184307873e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.094947017729282e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_long_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.094947017729282e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiosity": {
+              "passed": true,
+              "max_abs_error": 1.8189894035458565e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.number_iterations": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_indoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_outdoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            }
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 2.362674,
+          "T_pack_median_s": 0.000208,
+          "T_proc_cpp_median_s": 0.105515,
+          "T_cpp_total_median_s": 0.107372,
+          "G_lang_total": 22.0046,
+          "G_lang_proc": 22.3918,
+          "pack_pct_of_cpp_total": 0.19,
+          "proc_pct_of_cpp_total": 98.27
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_cells": 61,
+          "n_steps": 8761
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 5,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.000177,
+            "T_proc_cpp_s": 0.09562,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.0969,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.00018,
+            "wall_total_s": 0.096921
+          },
+          {
+            "T_pack_in_s": 0.000312,
+            "T_proc_cpp_s": 0.107377,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.108729,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000315,
+            "wall_total_s": 0.10875
+          },
+          {
+            "T_pack_in_s": 0.000139,
+            "T_proc_cpp_s": 0.095214,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.096388,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000143,
+            "wall_total_s": 0.096408
+          },
+          {
+            "T_pack_in_s": 0.000187,
+            "T_proc_cpp_s": 0.101916,
+            "T_unpack_out_s": 3e-06,
+            "T_total_s": 0.103187,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000191,
+            "wall_total_s": 0.103207
+          },
+          {
+            "T_pack_in_s": 0.000202,
+            "T_proc_cpp_s": 0.09481,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.096063,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000206,
+            "wall_total_s": 0.096082
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.000187,
+            "mean_s": 0.000203,
+            "min_s": 0.000139,
+            "max_s": 0.000312
+          },
+          "T_proc_cpp_s": {
+            "median_s": 0.09562,
+            "mean_s": 0.098987,
+            "min_s": 0.09481,
+            "max_s": 0.107377
+          },
+          "T_unpack_out_s": {
+            "median_s": 4e-06,
+            "mean_s": 4e-06,
+            "min_s": 3e-06,
+            "max_s": 4e-06
+          },
+          "T_pack_s": {
+            "median_s": 0.000191,
+            "mean_s": 0.000207,
+            "min_s": 0.000143,
+            "max_s": 0.000315
+          },
+          "T_total_s": {
+            "median_s": 0.0969,
+            "mean_s": 0.100253,
+            "min_s": 0.096063,
+            "max_s": 0.108729
+          },
+          "wall_total_s": {
+            "median_s": 0.096921,
+            "mean_s": 0.100273,
+            "min_s": 0.096082,
+            "max_s": 0.10875
+          }
+        },
+        "cpp_stage_breakdown_instrumented": {
+          "T_proc_cpp_s": 0.107872,
+          "T_precompute_cpp_s": 0.000136,
+          "T_convolution_cpp_s": 0.031172,
+          "T_longwave_cpp_s": 0.048391,
+          "T_surface_balance_cpp_s": 0.009735,
+          "T_convergence_cpp_s": 0.010078
+        },
+        "official_thermal_validation_10_10": {
+          "passed": true,
+          "checks": {
+            "thermal.surface_temperature_indoor": {
+              "passed": true,
+              "max_abs_error": 8.100187187665142e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_temperature_outdoor": {
+              "passed": true,
+              "max_abs_error": 2.4868995751603507e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_indoor": {
+              "passed": true,
+              "max_abs_error": 1.6200374375330284e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_outdoor": {
+              "passed": true,
+              "max_abs_error": 5.5138116294983774e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.663381206337363e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_long_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.663381206337363e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiosity": {
+              "passed": true,
+              "max_abs_error": 1.9326762412674725e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.number_iterations": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_indoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_outdoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            }
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 2.363072,
+          "T_pack_median_s": 0.000191,
+          "T_proc_cpp_median_s": 0.09562,
+          "T_cpp_total_median_s": 0.0969,
+          "G_lang_total": 24.3867,
+          "G_lang_proc": 24.7132,
+          "pack_pct_of_cpp_total": 0.2,
+          "proc_pct_of_cpp_total": 98.68
+        }
+      }
+    },
+    "medium": {
+      "isotropic": {
+        "dimensions": {
+          "n_cells": 305,
+          "n_steps": 8761
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.000233,
+            "T_proc_cpp_s": 0.539033,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.544067,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000237,
+            "wall_total_s": 0.544086
+          },
+          {
+            "T_pack_in_s": 0.000274,
+            "T_proc_cpp_s": 0.55749,
+            "T_unpack_out_s": 5e-06,
+            "T_total_s": 0.5626,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000279,
+            "wall_total_s": 0.562621
+          },
+          {
+            "T_pack_in_s": 0.000244,
+            "T_proc_cpp_s": 0.497504,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.503256,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000248,
+            "wall_total_s": 0.503276
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.000244,
+            "mean_s": 0.000251,
+            "min_s": 0.000233,
+            "max_s": 0.000274
+          },
+          "T_proc_cpp_s": {
+            "median_s": 0.539033,
+            "mean_s": 0.531342,
+            "min_s": 0.497504,
+            "max_s": 0.55749
+          },
+          "T_unpack_out_s": {
+            "median_s": 4e-06,
+            "mean_s": 4e-06,
+            "min_s": 4e-06,
+            "max_s": 5e-06
+          },
+          "T_pack_s": {
+            "median_s": 0.000248,
+            "mean_s": 0.000255,
+            "min_s": 0.000237,
+            "max_s": 0.000279
+          },
+          "T_total_s": {
+            "median_s": 0.544067,
+            "mean_s": 0.536641,
+            "min_s": 0.503256,
+            "max_s": 0.5626
+          },
+          "wall_total_s": {
+            "median_s": 0.544086,
+            "mean_s": 0.536661,
+            "min_s": 0.503276,
+            "max_s": 0.562621
+          }
+        },
+        "cpp_stage_breakdown_instrumented": {
+          "T_proc_cpp_s": 0.496395,
+          "T_precompute_cpp_s": 0.000639,
+          "T_convolution_cpp_s": 0.155379,
+          "T_longwave_cpp_s": 0.226722,
+          "T_surface_balance_cpp_s": 0.043388,
+          "T_convergence_cpp_s": 0.048324
+        },
+        "official_thermal_validation_10_10": {
+          "passed": true,
+          "checks": {
+            "thermal.surface_temperature_indoor": {
+              "passed": true,
+              "max_abs_error": 8.952838470577262e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_temperature_outdoor": {
+              "passed": true,
+              "max_abs_error": 2.3803181647963356e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_indoor": {
+              "passed": true,
+              "max_abs_error": 1.7905676941154525e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_outdoor": {
+              "passed": true,
+              "max_abs_error": 4.774847184307873e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.094947017729282e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_long_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.094947017729282e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiosity": {
+              "passed": true,
+              "max_abs_error": 1.8189894035458565e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.number_iterations": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_indoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_outdoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            }
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 3.299726,
+          "T_pack_median_s": 0.000248,
+          "T_proc_cpp_median_s": 0.539033,
+          "T_cpp_total_median_s": 0.544067,
+          "G_lang_total": 6.0649,
+          "G_lang_proc": 6.1216,
+          "pack_pct_of_cpp_total": 0.05,
+          "proc_pct_of_cpp_total": 99.07
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_cells": 305,
+          "n_steps": 8761
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.000163,
+            "T_proc_cpp_s": 0.493939,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.500026,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000168,
+            "wall_total_s": 0.500046
+          },
+          {
+            "T_pack_in_s": 0.000198,
+            "T_proc_cpp_s": 0.540331,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.545692,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000203,
+            "wall_total_s": 0.545712
+          },
+          {
+            "T_pack_in_s": 0.00034,
+            "T_proc_cpp_s": 0.474241,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 0.479671,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000344,
+            "wall_total_s": 0.479692
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.000198,
+            "mean_s": 0.000234,
+            "min_s": 0.000163,
+            "max_s": 0.00034
+          },
+          "T_proc_cpp_s": {
+            "median_s": 0.493939,
+            "mean_s": 0.502837,
+            "min_s": 0.474241,
+            "max_s": 0.540331
+          },
+          "T_unpack_out_s": {
+            "median_s": 4e-06,
+            "mean_s": 4e-06,
+            "min_s": 4e-06,
+            "max_s": 4e-06
+          },
+          "T_pack_s": {
+            "median_s": 0.000203,
+            "mean_s": 0.000238,
+            "min_s": 0.000168,
+            "max_s": 0.000344
+          },
+          "T_total_s": {
+            "median_s": 0.500026,
+            "mean_s": 0.508463,
+            "min_s": 0.479671,
+            "max_s": 0.545692
+          },
+          "wall_total_s": {
+            "median_s": 0.500046,
+            "mean_s": 0.508483,
+            "min_s": 0.479692,
+            "max_s": 0.545712
+          }
+        },
+        "cpp_stage_breakdown_instrumented": {
+          "T_proc_cpp_s": 0.496364,
+          "T_precompute_cpp_s": 0.000578,
+          "T_convolution_cpp_s": 0.156102,
+          "T_longwave_cpp_s": 0.226729,
+          "T_surface_balance_cpp_s": 0.043482,
+          "T_convergence_cpp_s": 0.048122
+        },
+        "official_thermal_validation_10_10": {
+          "passed": true,
+          "checks": {
+            "thermal.surface_temperature_indoor": {
+              "passed": true,
+              "max_abs_error": 8.100187187665142e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_temperature_outdoor": {
+              "passed": true,
+              "max_abs_error": 2.4868995751603507e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_indoor": {
+              "passed": true,
+              "max_abs_error": 1.6200374375330284e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_outdoor": {
+              "passed": true,
+              "max_abs_error": 5.5138116294983774e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.663381206337363e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_long_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.663381206337363e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiosity": {
+              "passed": true,
+              "max_abs_error": 1.9326762412674725e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.number_iterations": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_indoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_outdoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            }
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 3.336648,
+          "T_pack_median_s": 0.000203,
+          "T_proc_cpp_median_s": 0.493939,
+          "T_cpp_total_median_s": 0.500026,
+          "G_lang_total": 6.6729,
+          "G_lang_proc": 6.7552,
+          "pack_pct_of_cpp_total": 0.04,
+          "proc_pct_of_cpp_total": 98.78
+        }
+      }
+    },
+    "large": {
+      "isotropic": {
+        "dimensions": {
+          "n_cells": 1220,
+          "n_steps": 8761
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.000242,
+            "T_proc_cpp_s": 2.172328,
+            "T_unpack_out_s": 2.5e-05,
+            "T_total_s": 2.19165,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000267,
+            "wall_total_s": 2.191709
+          },
+          {
+            "T_pack_in_s": 0.000555,
+            "T_proc_cpp_s": 2.293806,
+            "T_unpack_out_s": 2.2e-05,
+            "T_total_s": 2.315439,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000577,
+            "wall_total_s": 2.315638
+          },
+          {
+            "T_pack_in_s": 0.000753,
+            "T_proc_cpp_s": 2.149419,
+            "T_unpack_out_s": 5e-06,
+            "T_total_s": 2.170165,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000758,
+            "wall_total_s": 2.170228
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.000555,
+            "mean_s": 0.000517,
+            "min_s": 0.000242,
+            "max_s": 0.000753
+          },
+          "T_proc_cpp_s": {
+            "median_s": 2.172328,
+            "mean_s": 2.205185,
+            "min_s": 2.149419,
+            "max_s": 2.293806
+          },
+          "T_unpack_out_s": {
+            "median_s": 2.2e-05,
+            "mean_s": 1.7e-05,
+            "min_s": 5e-06,
+            "max_s": 2.5e-05
+          },
+          "T_pack_s": {
+            "median_s": 0.000577,
+            "mean_s": 0.000534,
+            "min_s": 0.000267,
+            "max_s": 0.000758
+          },
+          "T_total_s": {
+            "median_s": 2.19165,
+            "mean_s": 2.225751,
+            "min_s": 2.170165,
+            "max_s": 2.315439
+          },
+          "wall_total_s": {
+            "median_s": 2.191709,
+            "mean_s": 2.225858,
+            "min_s": 2.170228,
+            "max_s": 2.315638
+          }
+        },
+        "cpp_stage_breakdown_instrumented": {
+          "T_proc_cpp_s": 1.986571,
+          "T_precompute_cpp_s": 0.003605,
+          "T_convolution_cpp_s": 0.634102,
+          "T_longwave_cpp_s": 0.913458,
+          "T_surface_balance_cpp_s": 0.168327,
+          "T_convergence_cpp_s": 0.193453
+        },
+        "official_thermal_validation_10_10": {
+          "passed": true,
+          "checks": {
+            "thermal.surface_temperature_indoor": {
+              "passed": true,
+              "max_abs_error": 8.952838470577262e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_temperature_outdoor": {
+              "passed": true,
+              "max_abs_error": 2.3803181647963356e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_indoor": {
+              "passed": true,
+              "max_abs_error": 1.7905676941154525e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_outdoor": {
+              "passed": true,
+              "max_abs_error": 4.774847184307873e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.094947017729282e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_long_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.094947017729282e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiosity": {
+              "passed": true,
+              "max_abs_error": 1.8189894035458565e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.number_iterations": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_indoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_outdoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            }
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 6.51996,
+          "T_pack_median_s": 0.000577,
+          "T_proc_cpp_median_s": 2.172328,
+          "T_cpp_total_median_s": 2.19165,
+          "G_lang_total": 2.9749,
+          "G_lang_proc": 3.0014,
+          "pack_pct_of_cpp_total": 0.03,
+          "proc_pct_of_cpp_total": 99.12
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_cells": 1220,
+          "n_steps": 8761
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.000284,
+            "T_proc_cpp_s": 1.967387,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 1.986713,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000287,
+            "wall_total_s": 1.986733
+          },
+          {
+            "T_pack_in_s": 0.000401,
+            "T_proc_cpp_s": 2.195378,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 2.214657,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.000405,
+            "wall_total_s": 2.214677
+          },
+          {
+            "T_pack_in_s": 0.000206,
+            "T_proc_cpp_s": 2.086516,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 2.106072,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.00021,
+            "wall_total_s": 2.106092
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.000284,
+            "mean_s": 0.000297,
+            "min_s": 0.000206,
+            "max_s": 0.000401
+          },
+          "T_proc_cpp_s": {
+            "median_s": 2.086516,
+            "mean_s": 2.083093,
+            "min_s": 1.967387,
+            "max_s": 2.195378
+          },
+          "T_unpack_out_s": {
+            "median_s": 4e-06,
+            "mean_s": 4e-06,
+            "min_s": 4e-06,
+            "max_s": 4e-06
+          },
+          "T_pack_s": {
+            "median_s": 0.000287,
+            "mean_s": 0.000301,
+            "min_s": 0.00021,
+            "max_s": 0.000405
+          },
+          "T_total_s": {
+            "median_s": 2.106072,
+            "mean_s": 2.102481,
+            "min_s": 1.986713,
+            "max_s": 2.214657
+          },
+          "wall_total_s": {
+            "median_s": 2.106092,
+            "mean_s": 2.102501,
+            "min_s": 1.986733,
+            "max_s": 2.214677
+          }
+        },
+        "cpp_stage_breakdown_instrumented": {
+          "T_proc_cpp_s": 2.106488,
+          "T_precompute_cpp_s": 0.003723,
+          "T_convolution_cpp_s": 0.626802,
+          "T_longwave_cpp_s": 0.966106,
+          "T_surface_balance_cpp_s": 0.206706,
+          "T_convergence_cpp_s": 0.191604
+        },
+        "official_thermal_validation_10_10": {
+          "passed": true,
+          "checks": {
+            "thermal.surface_temperature_indoor": {
+              "passed": true,
+              "max_abs_error": 8.100187187665142e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_temperature_outdoor": {
+              "passed": true,
+              "max_abs_error": 2.4868995751603507e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_indoor": {
+              "passed": true,
+              "max_abs_error": 1.6200374375330284e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_outdoor": {
+              "passed": true,
+              "max_abs_error": 5.5138116294983774e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.663381206337363e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_long_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.663381206337363e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiosity": {
+              "passed": true,
+              "max_abs_error": 1.9326762412674725e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.number_iterations": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_indoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_outdoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            }
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 6.547007,
+          "T_pack_median_s": 0.000287,
+          "T_proc_cpp_median_s": 2.086516,
+          "T_cpp_total_median_s": 2.106072,
+          "G_lang_total": 3.1086,
+          "G_lang_proc": 3.1378,
+          "pack_pct_of_cpp_total": 0.01,
+          "proc_pct_of_cpp_total": 99.07
+        }
+      }
+    },
+    "xlarge": {
+      "isotropic": {
+        "dimensions": {
+          "n_cells": 3050,
+          "n_steps": 8761
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.000269,
+            "T_proc_cpp_s": 5.642573,
+            "T_unpack_out_s": 0.002399,
+            "T_total_s": 5.708097,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.002668,
+            "wall_total_s": 5.718954
+          },
+          {
+            "T_pack_in_s": 0.035939,
+            "T_proc_cpp_s": 5.724469,
+            "T_unpack_out_s": 5e-06,
+            "T_total_s": 8.688936,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.035944,
+            "wall_total_s": 8.690231
+          },
+          {
+            "T_pack_in_s": 0.001277,
+            "T_proc_cpp_s": 5.641138,
+            "T_unpack_out_s": 4e-06,
+            "T_total_s": 5.699746,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.001281,
+            "wall_total_s": 5.699768
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.001277,
+            "mean_s": 0.012495,
+            "min_s": 0.000269,
+            "max_s": 0.035939
+          },
+          "T_proc_cpp_s": {
+            "median_s": 5.642573,
+            "mean_s": 5.669393,
+            "min_s": 5.641138,
+            "max_s": 5.724469
+          },
+          "T_unpack_out_s": {
+            "median_s": 5e-06,
+            "mean_s": 0.000803,
+            "min_s": 4e-06,
+            "max_s": 0.002399
+          },
+          "T_pack_s": {
+            "median_s": 0.002668,
+            "mean_s": 0.013297,
+            "min_s": 0.001281,
+            "max_s": 0.035944
+          },
+          "T_total_s": {
+            "median_s": 5.708097,
+            "mean_s": 6.698927,
+            "min_s": 5.699746,
+            "max_s": 8.688936
+          },
+          "wall_total_s": {
+            "median_s": 5.718954,
+            "mean_s": 6.702984,
+            "min_s": 5.699768,
+            "max_s": 8.690231
+          }
+        },
+        "cpp_stage_breakdown_instrumented": {
+          "T_proc_cpp_s": 5.451213,
+          "T_precompute_cpp_s": 0.021062,
+          "T_convolution_cpp_s": 1.583703,
+          "T_longwave_cpp_s": 2.490202,
+          "T_surface_balance_cpp_s": 0.543732,
+          "T_convergence_cpp_s": 0.479075
+        },
+        "official_thermal_validation_10_10": {
+          "passed": true,
+          "checks": {
+            "thermal.surface_temperature_indoor": {
+              "passed": true,
+              "max_abs_error": 8.952838470577262e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_temperature_outdoor": {
+              "passed": true,
+              "max_abs_error": 2.3803181647963356e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_indoor": {
+              "passed": true,
+              "max_abs_error": 1.7905676941154525e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_outdoor": {
+              "passed": true,
+              "max_abs_error": 4.774847184307873e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.094947017729282e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_long_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.094947017729282e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiosity": {
+              "passed": true,
+              "max_abs_error": 1.8189894035458565e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.number_iterations": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_indoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_outdoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            }
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 12.839363,
+          "T_pack_median_s": 0.002668,
+          "T_proc_cpp_median_s": 5.642573,
+          "T_cpp_total_median_s": 5.708097,
+          "G_lang_total": 2.2493,
+          "G_lang_proc": 2.2754,
+          "pack_pct_of_cpp_total": 0.05,
+          "proc_pct_of_cpp_total": 98.85
+        }
+      },
+      "anisotropic": {
+        "dimensions": {
+          "n_cells": 3050,
+          "n_steps": 8761
+        },
+        "warmup_runs": 1,
+        "n_repetitions": 3,
+        "raw_runs_s": [
+          {
+            "T_pack_in_s": 0.001957,
+            "T_proc_cpp_s": 5.709416,
+            "T_unpack_out_s": 3e-06,
+            "T_total_s": 5.932663,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.001961,
+            "wall_total_s": 5.932684
+          },
+          {
+            "T_pack_in_s": 0.001276,
+            "T_proc_cpp_s": 9.771932,
+            "T_unpack_out_s": 5e-06,
+            "T_total_s": 9.824515,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.001281,
+            "wall_total_s": 9.824714
+          },
+          {
+            "T_pack_in_s": 0.002409,
+            "T_proc_cpp_s": 5.492983,
+            "T_unpack_out_s": 5e-06,
+            "T_total_s": 6.110966,
+            "T_precompute_cpp_s": 0.0,
+            "T_convolution_cpp_s": 0.0,
+            "T_longwave_cpp_s": 0.0,
+            "T_surface_balance_cpp_s": 0.0,
+            "T_convergence_cpp_s": 0.0,
+            "T_pack_s": 0.002414,
+            "wall_total_s": 6.110988
+          }
+        ],
+        "summary": {
+          "T_pack_in_s": {
+            "median_s": 0.001957,
+            "mean_s": 0.001881,
+            "min_s": 0.001276,
+            "max_s": 0.002409
+          },
+          "T_proc_cpp_s": {
+            "median_s": 5.709416,
+            "mean_s": 6.991444,
+            "min_s": 5.492983,
+            "max_s": 9.771932
+          },
+          "T_unpack_out_s": {
+            "median_s": 5e-06,
+            "mean_s": 4e-06,
+            "min_s": 3e-06,
+            "max_s": 5e-06
+          },
+          "T_pack_s": {
+            "median_s": 0.001961,
+            "mean_s": 0.001885,
+            "min_s": 0.001281,
+            "max_s": 0.002414
+          },
+          "T_total_s": {
+            "median_s": 6.110966,
+            "mean_s": 7.289381,
+            "min_s": 5.932663,
+            "max_s": 9.824515
+          },
+          "wall_total_s": {
+            "median_s": 6.110988,
+            "mean_s": 7.289462,
+            "min_s": 5.932684,
+            "max_s": 9.824714
+          }
+        },
+        "cpp_stage_breakdown_instrumented": {
+          "T_proc_cpp_s": 5.565407,
+          "T_precompute_cpp_s": 0.018624,
+          "T_convolution_cpp_s": 1.625181,
+          "T_longwave_cpp_s": 2.540982,
+          "T_surface_balance_cpp_s": 0.572488,
+          "T_convergence_cpp_s": 0.48201
+        },
+        "official_thermal_validation_10_10": {
+          "passed": true,
+          "checks": {
+            "thermal.surface_temperature_indoor": {
+              "passed": true,
+              "max_abs_error": 8.100187187665142e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_temperature_outdoor": {
+              "passed": true,
+              "max_abs_error": 2.4868995751603507e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_indoor": {
+              "passed": true,
+              "max_abs_error": 1.6200374375330284e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_heat_flux_outdoor": {
+              "passed": true,
+              "max_abs_error": 5.5138116294983774e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.663381206337363e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_long_radiant_heat_flux": {
+              "passed": true,
+              "max_abs_error": 9.663381206337363e-13,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.surface_radiosity": {
+              "passed": true,
+              "max_abs_error": 1.9326762412674725e-12,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.number_iterations": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_indoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            },
+            "thermal.convergence_outdoor": {
+              "passed": true,
+              "max_abs_error": 0.0,
+              "details": "Salida completa, finita y correcta."
+            }
+          }
+        },
+        "comparison_vs_python": {
+          "T_Python_median_s": 13.586047,
+          "T_pack_median_s": 0.001961,
+          "T_proc_cpp_median_s": 5.709416,
+          "T_cpp_total_median_s": 6.110966,
+          "G_lang_total": 2.2232,
+          "G_lang_proc": 2.3796,
+          "pack_pct_of_cpp_total": 0.03,
+          "proc_pct_of_cpp_total": 93.43
+        }
+      }
+    }
+  }
+}

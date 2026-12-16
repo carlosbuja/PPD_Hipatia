@@ -17,10 +17,10 @@ for arg in "$@"; do
       cat <<'EOF'
 Uso: ./check_control.sh [--quick | --full | --help]
 
-Panel de autoevaluación para el Reto Hipatia (comprueba normas, memoria y corrector oficial):
-  (sin opciones)  Modo estándar (~25 s): ejecuta los 6 controles con validación 19/19 en 'base' (iso + aniso).
-  --quick         Modo rápido (~3 s): comprueba contrato, cero trampas, compilación, ASAN/UBSAN e higiene Git.
-  --full          Modo completo (~2-3 min): validación 19/19 en 'base', 'medium', 'large' + 'xlarge' (19/19 si RAM >= 14 GiB, o Thermal 10/10 en equipos con menor RAM).
+Panel de autoevaluación para el Reto Hipatia (7 controles: contrato, memoria C++, paralelización OpenMP B2 y corrector oficial):
+  (sin opciones)  Modo estándar (~30 s): ejecuta los 7 controles con verificación OpenMP B2 y validación 19/19 en 'base' (iso + aniso).
+  --quick         Modo rápido (~3 s): comprueba contrato, cero trampas, compilación, ASAN/UBSAN, auditoría estática/binaria OpenMP e higiene Git.
+  --full          Modo completo (~3-4 min): añade paridad 1T en base/aniso, speedup OpenMP en 'large' y validación 19/19 en 'base', 'medium', 'large' + 'xlarge' (si RAM >= 14 GiB).
   -h, --help      Muestra esta ayuda.
 EOF
       exit 0
@@ -83,14 +83,14 @@ record_skip() {
 }
 
 printf "${C_BOLD}========================================================================${C_RESET}\n"
-printf "${C_BOLD}  PANEL DE CONTROL HIPATIA (Contrato + Memoria C++ + Validador 19/19)  ${C_RESET}\n"
+printf "${C_BOLD}  PANEL DE CONTROL HIPATIA (Contrato + Memoria + OpenMP B2 + 19/19)    ${C_RESET}\n"
 printf "${C_BOLD}  Modo: %-10s | Entorno: %s${C_RESET}\n" "$MODE" "$(uname -s -m)"
 printf "${C_BOLD}========================================================================${C_RESET}\n\n"
 
 # ------------------------------------------------------------------------------
-# Control 1/6: Frontera legal del profesor intacta (actual + historial Git)
+# Control 1/7: Frontera legal del profesor intacta (actual + historial Git)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 1/6] Frontera legal del profesor intacta (rutas prohibidas)${C_RESET}\n"
+printf "${C_CYAN}[Control 1/7] Frontera legal del profesor intacta (rutas prohibidas)${C_RESET}\n"
 FIXED_PATHS=(
   central_data_model/
   exports_and_plots/
@@ -119,9 +119,9 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 2/6: Cero trampas, cero tamaños fijos y paralelismo legal
+# Control 2/7: Cero trampas, cero tamaños fijos y paralelismo legal
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 2/6] Cero constantes literales, cero lecturas de referencias y paralelismo legal${C_RESET}\n"
+printf "${C_CYAN}[Control 2/7] Cero constantes literales, cero lecturas de referencias y paralelismo legal${C_RESET}\n"
 C2_OK=1
 
 LIT_HITS="$(grep -rnw --exclude-dir='build*' --exclude-dir='__pycache__' \
@@ -157,9 +157,9 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 3/6: Compilación estricta C++17 (Release y Sanitize con -Werror)
+# Control 3/7: Compilación estricta C++17 (Release y Sanitize con -Werror)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 3/6] Compilación C++17 estricta (-Wall -Wextra -Werror)${C_RESET}\n"
+printf "${C_CYAN}[Control 3/7] Compilación C++17 estricta (-Wall -Wextra -Werror)${C_RESET}\n"
 C3_LOG="$TMP_DIR/cmake_build.log"
 if (cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release && \
     cmake --build cpp/build --parallel && \
@@ -174,9 +174,9 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 4/6: Detectores automáticos de memoria C++ (ASAN / UBSAN / LSAN)
+# Control 4/7: Detectores automáticos de memoria C++ (ASAN / UBSAN / LSAN)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 4/6] Auditoría automática de memoria (ASAN / UBSAN / LSAN)${C_RESET}\n"
+printf "${C_CYAN}[Control 4/7] Auditoría automática de memoria (ASAN / UBSAN / LSAN)${C_RESET}\n"
 mapfile -t SAN_BINS < <(find "$SCRIPT_DIR/cpp/build-sanitize" -maxdepth 1 -type f -executable -name 'test_*_sanitize' | sort)
 if [[ "${#SAN_BINS[@]}" -eq 0 ]]; then
   record_fail "No se encontró ningún binario cpp/build-sanitize/test_*_sanitize."
@@ -200,28 +200,390 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 5/6: Corrector oficial del profesor (19/19 checks y 0 NaN/Inf)
+# Control 5/7: Paralelización OpenMP (Bloque 2: enlace, determinismo, umbral y speedup)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 5/6] Corrector oficial del profesor (practice.run_practice -> 19/19 checks)${C_RESET}\n"
+printf "${C_CYAN}[Control 5/7] Control de paralelización OpenMP (Bloque 2)${C_RESET}\n"
+LIB_SO="$SCRIPT_DIR/cpp/build/libhipatia_cpp.so"
+C5_OMP_OK=1
+
+if [[ ! -f "$LIB_SO" ]]; then
+  C5_OMP_OK=0
+  record_fail "B2.1: No existe $LIB_SO para auditar símbolos OpenMP."
+else
+  LDD_OUT="$(ldd "$LIB_SO" 2>&1 || true)"
+  NM_OUT="$(nm -D "$LIB_SO" 2>&1 || true)"
+  if ! grep -q 'libgomp' <<<"$LDD_OUT" || \
+     ! grep -q 'GOMP_parallel' <<<"$NM_OUT" || \
+     ! grep -q 'omp_get_max_threads' <<<"$NM_OUT"; then
+    C5_OMP_OK=0
+    record_fail "B2.1: libhipatia_cpp.so no enlaza libgomp o no exporta llamadas GOMP_parallel/omp_get_max_threads."
+  fi
+fi
+
+if ! grep -q 'schedule(static' cpp/src/view/hipatia_view.cpp || \
+   ! grep -q 'schedule(dynamic' cpp/src/view/hipatia_view.cpp || \
+   ! grep -q 'schedule(guided' cpp/src/view/hipatia_view.cpp; then
+  C5_OMP_OK=0
+  record_fail "B2.1: Faltan las tres políticas schedule(static/dynamic/guided) en cpp/src/view/hipatia_view.cpp."
+fi
+
+if ! grep -q 'openblas_set_num_threads(1)' cpp/src/rad/hipatia_rad.cpp; then
+  C5_OMP_OK=0
+  record_fail "B2.1: Falta control explícito openblas_set_num_threads(1) en cpp/src/rad/hipatia_rad.cpp."
+fi
+
+if ! grep -q 'spatial_threshold' cpp/src/thermal/hipatia_thermal.cpp; then
+  C5_OMP_OK=0
+  record_fail "B2.1: Falta guarda spatial_threshold en cpp/src/thermal/hipatia_thermal.cpp."
+fi
+
+if [[ -n "$PYTHON_BIN" ]]; then
+  if ! "$PYTHON_BIN" - "$SCRIPT_DIR/cpp/src/thermal/hipatia_thermal.cpp" <<'PYEOF'
+import re, sys
+from pathlib import Path
+
+lines = Path(sys.argv[1]).read_text(encoding='utf-8').splitlines()
+step_lines = [i for i, l in enumerate(lines) if 'for (size_t step = 0; step < t_steps' in l]
+if not step_lines:
+  print('No se localizó el bucle temporal t_steps en hipatia_thermal.cpp.')
+  sys.exit(1)
+
+for idx in step_lines:
+  ctx = [lines[j].strip() for j in range(max(0, idx - 5), idx) if lines[j].strip() and lines[j].strip() not in ('{', '}')]
+  for prev in ctx[-3:]:
+    if re.search(r'#\s*pragma\s+omp\b', prev):
+      print(f'Bucle temporal en línea {idx + 1} precedido por pragma OpenMP ilegal: {prev}')
+      sys.exit(1)
+PYEOF
+  then
+    C5_OMP_OK=0
+    record_fail "B2.1: Violación de dependencia temporal en Thermal (#pragma omp detectado sobre bucle step)."
+  fi
+fi
+
+if [[ "$C5_OMP_OK" -eq 1 ]]; then
+  printf "        - B2.1 Auditoría binaria y estática OpenMP: libgomp + GOMP_parallel + schedule(static/dynamic/guided) + OpenBLAS 1T + Thermal espacial [OK]\n"
+fi
+
+if [[ "$MODE" == "quick" ]]; then
+  if [[ "$C5_OMP_OK" -eq 1 ]]; then
+    record_pass "B2.1 verificado (B2.2–B2.4 omitidos en --quick; ejecuta './check_control.sh' para control multihilo completo)."
+  fi
+elif [[ -z "$PYTHON_BIN" ]]; then
+  C5_OMP_OK=0
+  record_fail "No se encontró intérprete Python para ejecutar las verificaciones dinámicas B2.2–B2.4."
+elif [[ "$C5_OMP_OK" -eq 1 ]]; then
+  B2_LOG="$TMP_DIR/b2_parallel_check.log"
+  if OPENBLAS_NUM_THREADS=1 "$PYTHON_BIN" - "$SCRIPT_DIR" "$MODE" <<'PYEOF' >"$B2_LOG" 2>&1
+import ctypes
+from dataclasses import replace
+import gc
+from pathlib import Path
+import statistics
+import sys
+import time
+
+import numpy as np
+
+root = Path(sys.argv[1])
+mode = sys.argv[2]
+sys.path.insert(0, str(root))
+
+from practice.infrastructure.contracts import ThermalInput
+from practice.infrastructure.data_io import load_coupling_inputs
+from practice.infrastructure.input_loader import (
+  DEFAULT_THERMAL_ROOT,
+  PROBLEM_SIZES,
+  _scale_thermal_inputs,
+  load_practice_inputs,
+)
+from practice.student import geometry_model, radiation_model, thermal_model
+
+
+def collect_cells(district):
+  cells = []
+  for surf in district.urban_surfaces:
+    cells.extend(surf.cells or [])
+  return cells
+
+
+def clear_view(district, cells):
+  district.patches_data = None
+  district.urban_surfaces_view_factors = None
+  if hasattr(district, '_hipatia_flat_view'):
+    delattr(district, '_hipatia_flat_view')
+  for c in cells:
+    c.viewed_surfaces = None
+    c.transmissivity_patches = None
+    c.weights_sky_patches = None
+
+
+def clear_rad(cells):
+  for c in cells:
+    c.beam_irradiance.clear()
+    c.diffuse_irradiance.clear()
+    c.reflected_irradiance.clear()
+    c.global_irradiance.clear()
+    c.unoccluded_beam_irradiance = None
+    c.unoccluded_diffuse_irradiance = None
+    c.unoccluded_reflected_irradiance = None
+    c.radiation_metrics = {}
+
+
+lib = ctypes.CDLL(str(root / 'cpp' / 'build' / 'libhipatia_cpp.so'))
+lib.hipatia_omp_max_threads.argtypes = []
+lib.hipatia_omp_max_threads.restype = ctypes.c_int
+lib.hipatia_detect_physical_cores.argtypes = []
+lib.hipatia_detect_physical_cores.restype = ctypes.c_int
+
+nt = int(lib.hipatia_omp_max_threads())
+phys = int(lib.hipatia_detect_physical_cores())
+print(f'        - Topología OpenMP detectada: {nt} hilos lógicos | {phys} núcleos físicos | OPENBLAS_NUM_THREADS=1')
+if nt < 2:
+  print('ERROR: hipatia_omp_max_threads() devolvió < 2; OpenMP no activo.')
+  sys.exit(1)
+
+# ── B2.2: Invarianza 1T vs NT y repetibilidad exacta NT_A == NT_B ─────────────
+inp_base = load_practice_inputs(sky_model='anisotropic', problem_size='base')
+dist_b = inp_base.geometry_radiation.district
+gcfg_b = replace(inp_base.geometry_radiation.geometry, verbose=False, save_outputs=False)
+rcfg_b = replace(inp_base.geometry_radiation.radiation, verbose=False, save_outputs=False)
+cells_b = collect_cells(dist_b)
+
+geometry_model._run_geometry_native(dist_b, gcfg_b, num_threads=1, omp_schedule=1, omp_chunk_size=0)
+fv1 = dist_b._hipatia_flat_view
+v_ref = {
+  'sw': fv1['is_shared_wall'].copy(),
+  'lbl': fv1['viewed_labels'].copy(),
+  'tau': fv1['transmissivity_patches'].copy(),
+  'vf': fv1['view_factors'].copy(),
+  'w': fv1['weights_sky_patches'].copy(),
+}
+
+for sname, sched_id, chunk in (('static', 1, 0), ('dynamic,16', 2, 16), ('guided,1', 3, 1)):
+  clear_view(dist_b, cells_b)
+  geometry_model._run_geometry_native(dist_b, gcfg_b, num_threads=nt, omp_schedule=sched_id, omp_chunk_size=chunk)
+  fv_n = dist_b._hipatia_flat_view
+  sw_diff = int(np.sum(fv_n['is_shared_wall'] != v_ref['sw']))
+  lbl_diff = int(np.sum(fv_n['viewed_labels'] != v_ref['lbl']))
+  tau_diff = float(np.max(np.abs(fv_n['transmissivity_patches'].astype(np.float64) - v_ref['tau'].astype(np.float64))))
+  vf_diff = float(np.max(np.abs(fv_n['view_factors'].astype(np.float64) - v_ref['vf'].astype(np.float64))))
+  w_diff = float(np.max(np.abs(fv_n['weights_sky_patches'] - v_ref['w'])))
+  if sw_diff or lbl_diff or tau_diff > 0.0 or vf_diff > 0.0 or w_diff > 0.0:
+    print(f'ERROR B2.2 View ({sname}): sw={sw_diff}, lbl={lbl_diff}, tau={tau_diff}, vf={vf_diff}, w={w_diff}')
+    sys.exit(1)
+
+# Leave dynamic,16 geometry output on dist_b for Rad B2.2
+def snap_rad(district, cells):
+  return {
+    'beam': np.vstack([c.beam_irradiance['hour'] for c in cells]).copy(),
+    'diff': np.vstack([c.diffuse_irradiance['hour'] for c in cells]).copy(),
+    'refl': np.vstack([c.reflected_irradiance['hour'] for c in cells]).copy(),
+    'glob': np.vstack([c.global_irradiance['hour'] for c in cells]).copy(),
+    'eb': float(district.energy_balance),
+  }
+
+clear_rad(cells_b)
+radiation_model._run_radiation_native(dist_b, rcfg_b, num_threads=1)
+r_1t = snap_rad(dist_b, cells_b)
+
+clear_rad(cells_b)
+radiation_model._run_radiation_native(dist_b, rcfg_b, num_threads=nt)
+r_nta = snap_rad(dist_b, cells_b)
+
+clear_rad(cells_b)
+radiation_model._run_radiation_native(dist_b, rcfg_b, num_threads=nt)
+r_ntb = snap_rad(dist_b, cells_b)
+
+rad_1t_nt_max = 0.0
+rad_rep_max = 0.0
+for k in ('beam', 'diff', 'refl', 'glob'):
+  d1 = float(np.max(np.abs(r_1t[k].astype(np.float64) - r_nta[k].astype(np.float64))))
+  dr = float(np.max(np.abs(r_nta[k].astype(np.float64) - r_ntb[k].astype(np.float64))))
+  rad_1t_nt_max = max(rad_1t_nt_max, d1)
+  rad_rep_max = max(rad_rep_max, dr)
+eb_rep_diff = abs(r_nta['eb'] - r_ntb['eb'])
+rad_rep_max = max(rad_rep_max, eb_rep_diff)
+if rad_1t_nt_max > 1e-5 or rad_rep_max > 0.0:
+  print(f'ERROR B2.2 Rad: max_1T_vs_NT={rad_1t_nt_max:.3e}, rep_diff={rad_rep_max:.3e}')
+  sys.exit(1)
+
+clear_view(dist_b, cells_b)
+clear_rad(cells_b)
+del inp_base, dist_b, cells_b, v_ref, r_1t, r_nta, r_ntb
+gc.collect()
+
+# Thermal B2.2 (medium, N_th >= 256)
+arr_th_b, meta_th_b = load_coupling_inputs(Path(DEFAULT_THERMAL_ROOT) / 'isotropic' / 'input', verify=True)
+arr_th_m, meta_th_m = _scale_thermal_inputs(arr_th_b, meta_th_b, PROBLEM_SIZES['medium']['thermal_factor'])
+th_m = ThermalInput(arrays=arr_th_m, metadata=meta_th_m)
+
+t_1t = thermal_model._run_thermal_native(th_m, num_threads=1).arrays
+t_nta = thermal_model._run_thermal_native(th_m, num_threads=nt).arrays
+t_ntb = thermal_model._run_thermal_native(th_m, num_threads=nt).arrays
+
+th_1t_nt_max = 0.0
+th_rep_max = 0.0
+for k in (
+  'surface_temperature_indoor',
+  'surface_temperature_outdoor',
+  'surface_heat_flux_indoor',
+  'surface_heat_flux_outdoor',
+  'surface_radiant_heat_flux',
+  'surface_long_radiant_heat_flux',
+  'surface_radiosity',
+):
+  d1 = float(np.max(np.abs(t_1t[k] - t_nta[k])))
+  dr = float(np.max(np.abs(t_nta[k] - t_ntb[k])))
+  th_1t_nt_max = max(th_1t_nt_max, d1)
+  th_rep_max = max(th_rep_max, dr)
+it_diff = int(np.max(np.abs(t_1t['number_iterations'] - t_nta['number_iterations'])))
+ci_diff = int(np.sum(t_1t['convergence_indoor'] != t_nta['convergence_indoor']))
+co_diff = int(np.sum(t_1t['convergence_outdoor'] != t_nta['convergence_outdoor']))
+if th_1t_nt_max > 1e-11 or th_rep_max > 0.0 or it_diff > 0 or ci_diff > 0 or co_diff > 0:
+  print(f'ERROR B2.2 Thermal: max_1T_vs_NT={th_1t_nt_max:.3e}, rep={th_rep_max:.3e}, it={it_diff}, conv={ci_diff}/{co_diff}')
+  sys.exit(1)
+
+del arr_th_m, th_m, t_1t, t_nta, t_ntb
+gc.collect()
+print(
+  f'        - B2.2 Invarianza 1T vs {nt}T y repetibilidad {nt}T_A=={nt}T_B: '
+  f'View(3 pol.) diff=0.0 | Rad(aniso) 1T-NT={rad_1t_nt_max:.2e}, rep={rad_rep_max:.1e} | '
+  f'Thermal(medium) 1T-NT={th_1t_nt_max:.2e}, rep={th_rep_max:.1e}'
+)
+
+# ── B2.3: Control del umbral espacial condicional en Thermal ──────────────────
+def bench_thermal_proc(th_in, req_threads):
+  thermal_model._run_thermal_native(th_in, num_threads=req_threads)  # warmup
+  vals = []
+  for _ in range(3):
+    thermal_model._run_thermal_native(th_in, num_threads=req_threads)
+    vals.append(float(thermal_model.LAST_THERMAL_TIMINGS['T_proc_cpp_s']))
+  return statistics.median(vals)
+
+th_b = ThermalInput(arrays=arr_th_b, metadata=meta_th_b)
+th_b_1t = bench_thermal_proc(th_b, 1)
+th_b_auto = bench_thermal_proc(th_b, 0)
+if th_b_auto > 1.35 * th_b_1t:
+  print(f'ERROR B2.3 Thermal base degradado en AUTO: 1T={th_b_1t:.4f}s vs AUTO={th_b_auto:.4f}s')
+  sys.exit(1)
+
+arr_th_l, meta_th_l = _scale_thermal_inputs(arr_th_b, meta_th_b, PROBLEM_SIZES['large']['thermal_factor'])
+th_l = ThermalInput(arrays=arr_th_l, metadata=meta_th_l)
+th_l_1t = bench_thermal_proc(th_l, 1)
+th_l_auto = bench_thermal_proc(th_l, 0)
+s_th_auto = th_l_1t / th_l_auto if th_l_auto > 0 else 0.0
+if phys >= 4 and s_th_auto < 1.30:
+  print(f'ERROR B2.3 Thermal large AUTO sin aceleración esperada: S={s_th_auto:.2f}x (1T={th_l_1t:.4f}s, AUTO={th_l_auto:.4f}s)')
+  sys.exit(1)
+
+del arr_th_b, arr_th_l, th_b, th_l
+gc.collect()
+print(
+  f'        - B2.3 Umbral espacial Thermal: base(AUTO/1T)={th_b_auto/th_b_1t:.2f} ({th_b_auto:.4f}s/{th_b_1t:.4f}s) | '
+  f'large(1T/AUTO)={s_th_auto:.2f}x ({th_l_1t:.4f}s->{th_l_auto:.4f}s)'
+)
+
+# ── B2.4: Speedup paralelo real T_PROC sin sobresuscripción ───────────────────
+if nt >= 4:
+  sz_sp = 'large' if mode == 'full' else 'medium'
+  inp_sp = load_practice_inputs(sky_model='anisotropic', problem_size=sz_sp)
+  dist_sp = inp_sp.geometry_radiation.district
+  gcfg_sp = replace(inp_sp.geometry_radiation.geometry, verbose=False, save_outputs=False)
+  rcfg_sp = replace(inp_sp.geometry_radiation.radiation, verbose=False, save_outputs=False)
+  cells_sp = collect_cells(dist_sp)
+
+  def bench_view_proc(req_threads):
+    clear_view(dist_sp, cells_sp)
+    geometry_model._run_geometry_native(dist_sp, gcfg_sp, num_threads=req_threads, omp_schedule=2, omp_chunk_size=16)
+    vals = []
+    for _ in range(3):
+      clear_view(dist_sp, cells_sp)
+      geometry_model._run_geometry_native(dist_sp, gcfg_sp, num_threads=req_threads, omp_schedule=2, omp_chunk_size=16)
+      vals.append(float(geometry_model.LAST_VIEW_TIMINGS['T_proc_cpp_s']))
+    return statistics.median(vals)
+
+  v_1t = bench_view_proc(1)
+  v_nt = bench_view_proc(nt)
+  s_view = v_1t / v_nt if v_nt > 0 else 0.0
+
+  def bench_rad_proc(req_threads):
+    clear_rad(cells_sp)
+    radiation_model._run_radiation_native(dist_sp, rcfg_sp, num_threads=req_threads)
+    vals = []
+    for _ in range(3):
+      clear_rad(cells_sp)
+      radiation_model._run_radiation_native(dist_sp, rcfg_sp, num_threads=req_threads)
+      vals.append(float(radiation_model.LAST_RAD_TIMINGS['T_proc_cpp_s']))
+    return statistics.median(vals)
+
+  rad_1t = bench_rad_proc(1)
+  rad_nt = bench_rad_proc(nt)
+  s_rad = rad_1t / rad_nt if rad_nt > 0 else 0.0
+
+  clear_view(dist_sp, cells_sp)
+  clear_rad(cells_sp)
+  del inp_sp, dist_sp, cells_sp
+  gc.collect()
+
+  print(
+    f'        - B2.4 Speedup T_PROC ({sz_sp}, 1T vs {nt}T): '
+    f'View={s_view:.2f}x ({v_1t:.3f}s->{v_nt:.3f}s) | '
+    f'Rad(aniso)={s_rad:.2f}x ({rad_1t:.3f}s->{rad_nt:.3f}s) | '
+    f'Thermal(large AUTO)={s_th_auto:.2f}x'
+  )
+  if s_view < 2.0 or s_rad < 1.8 or (phys >= 4 and s_th_auto < 1.3):
+    print(f'ERROR B2.4 Speedup insuficiente: View={s_view:.2f}x (>=2.0), Rad={s_rad:.2f}x (>=1.8), Thermal={s_th_auto:.2f}x (>=1.3)')
+    sys.exit(1)
+PYEOF
+  then
+    cat "$B2_LOG"
+    record_pass "Control OpenMP B2 superado (enlace real, invarianza/repetibilidad sin data races, umbral y speedup)."
+  else
+    cat "$B2_LOG"
+    record_fail "Fallo en la verificación dinámica de paralelización OpenMP B2."
+  fi
+fi
+printf "\n"
+
+# ------------------------------------------------------------------------------
+# Control 6/7: Corrector oficial del profesor (19/19 checks y 0 NaN/Inf)
+# ------------------------------------------------------------------------------
+printf "${C_CYAN}[Control 6/7] Corrector oficial del profesor (practice.run_practice -> 19/19 checks)${C_RESET}\n"
 if [[ "$MODE" == "quick" ]]; then
   record_skip "Validación anual 19/19 omitida en modo --quick (ejecuta './check_control.sh' para verificarla)."
 elif [[ -z "$PYTHON_BIN" ]]; then
   record_fail "No se encontró intérprete Python (.venv/bin/python ni python3)."
 else
+  TOPO_INFO="$("$PYTHON_BIN" - "$SCRIPT_DIR/cpp/build/libhipatia_cpp.so" <<'PYEOF' 2>/dev/null || echo "N/A"
+import ctypes, sys
+lib = ctypes.CDLL(sys.argv[1])
+print(f"OMP max threads={lib.hipatia_omp_max_threads()} | físicos={lib.hipatia_detect_physical_cores()}")
+PYEOF
+)"
+  printf "        - Configuración activa: %s | OPENBLAS_NUM_THREADS=%s\n" "$TOPO_INFO" "${OPENBLAS_NUM_THREADS:-1}"
+
   if [[ "$MODE" == "full" ]]; then
     SIZES_TO_RUN=(base medium large)
   else
     SIZES_TO_RUN=(base)
   fi
 
-  C5_OK=1
+  C6_RUN_OK=1
   run_official_case() {
     local sz="$1"
     local sky="$2"
-    local rlog="$TMP_DIR/run_${sz}_${sky}.log"
-    local t0 t1 elapsed summary
+    local omp_override="${3:-}"
+    local tag="${4:-}"
+    local rlog="$TMP_DIR/run_${sz}_${sky}${tag}.log"
+    local t0 t1 summary
     t0="$("$PYTHON_BIN" -c 'import time; print(time.perf_counter())')"
-    if OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}" "$PYTHON_BIN" -m practice.run_practice --sky-model "$sky" --problem-size "$sz" >"$rlog" 2>&1; then
+    if [[ -n "$omp_override" ]]; then
+      OMP_NUM_THREADS="$omp_override" OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}" "$PYTHON_BIN" -m practice.run_practice --sky-model "$sky" --problem-size "$sz" >"$rlog" 2>&1
+    else
+      OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}" "$PYTHON_BIN" -m practice.run_practice --sky-model "$sky" --problem-size "$sz" >"$rlog" 2>&1
+    fi
+    if [[ "$?" -eq 0 ]]; then
       t1="$("$PYTHON_BIN" -c 'import time; print(time.perf_counter())')"
       summary="$("$PYTHON_BIN" - "$SCRIPT_DIR/practice/outputs/report.json" "$t0" "$t1" <<'PYEOF'
 import json, sys
@@ -256,17 +618,21 @@ print(
 PYEOF
 )"
       if [[ "$?" -eq 0 ]]; then
-        printf "        - %-6s / %-11s -> %s\n" "$sz" "$sky" "$summary"
+        printf "        - %-6s / %-11s%s -> %s\n" "$sz" "$sky" "${tag}" "$summary"
       else
-        C5_OK=0
-        record_fail "report.json inválido o incompleto en $sz/$sky: $summary"
+        C6_RUN_OK=0
+        record_fail "report.json inválido o incompleto en $sz/$sky$tag: $summary"
       fi
     else
-      C5_OK=0
-      record_fail "practice.run_practice falló en $sz/$sky. Últimas líneas del log:"
+      C6_RUN_OK=0
+      record_fail "practice.run_practice falló en $sz/$sky$tag. Últimas líneas del log:"
       tail -n 30 "$rlog" || true
     fi
   }
+
+  if [[ "$MODE" == "full" ]]; then
+    run_official_case base anisotropic 1 " [1T]"
+  fi
 
   for sz in "${SIZES_TO_RUN[@]}"; do
     for sky in isotropic anisotropic; do
@@ -308,27 +674,27 @@ PYEOF
       then
         cat "$XL_LOG"
       else
-        C5_OK=0
+        C6_RUN_OK=0
         record_fail "Fallo en validación Thermal xlarge:"
         tail -n 30 "$XL_LOG" || true
       fi
     fi
   fi
 
-  if [[ "$C5_OK" -eq 1 ]]; then
+  if [[ "$C6_RUN_OK" -eq 1 ]]; then
     record_pass "Validador oficial superado al 100 % (19/19 checks y 0 valores NaN/Inf)."
   fi
 fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 6/6: Higiene de entrega en Git y límites de GitHub (< 50 MB)
+# Control 7/7: Higiene de entrega en Git y límites de GitHub (< 50 MB)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 6/6] Higiene de repositorio Git y exclusión de ficheros pesados${C_RESET}\n"
-C6_OK=1
+printf "${C_CYAN}[Control 7/7] Higiene de repositorio Git y exclusión de ficheros pesados${C_RESET}\n"
+C7_OK=1
 
 if ! (git check-ignore -q data/ 2>/dev/null || grep -qx 'data/' .gitignore 2>/dev/null); then
-  C6_OK=0
+  C7_OK=0
   record_fail "La carpeta data/ no está protegida en .gitignore (contiene ficheros >600 MB)."
 fi
 
@@ -358,7 +724,7 @@ PYEOF
 )"
 
 if [[ -n "$BAD_GIT_FILES" ]]; then
-  C6_OK=0
+  C7_OK=0
   record_fail "Detectados artefactos binarios, carpetas prohibidas o ficheros > 50 MB en Git:"
   printf "%s\n" "$BAD_GIT_FILES"
 else

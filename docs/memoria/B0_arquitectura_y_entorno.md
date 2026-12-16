@@ -68,7 +68,8 @@ Capturas -> practice/infrastructure/input_loader.py
 | Componente | Especificación Verificada | Observaciones |
 | :--- | :--- | :--- |
 | **Sistema Operativo** | Linux `6.18.58.1-microsoft-standard-WSL2` (`x86_64`) | Entorno Debian/Ubuntu sobre WSL2 |
-| **CPU** | Intel(R) Core(TM) i5-14400F | 16 hilos lógicos expuestos en WSL2 (`0-15`) |
+| **CPU** | Intel(R) Core(TM) i5-14400F | **6 P-cores con HT (`12` hilos) + 4 E-cores sin HT (`4` hilos) = `10` núcleos físicos / `16` hilos lógicos** (`0-15`, virtualizados como `8×2` por Hyper-V en WSL2) |
+| **RAM** | `15,54 GiB` (`16.293.760 kB` en `/proc/meminfo`) | Supera el umbral `14 GiB` permitiendo validación completa `View+Rad+Thermal xlarge` (`19/19 [OK]`) |
 | **GPU** | NVIDIA GeForce RTX 3050 (8.192 MiB VRAM) | Driver host/WSL `610.88` (recorte 1:64 en FP64) |
 | **Python** | `Python 3.13.5` (`python3-venv`, `python3-dev`) | Entorno aislado en `.venv/` |
 | **Compilador C/C++** | `g++ (Debian 14.2.0-19) 14.2.0` + `make 4.4.1` + `cmake 3.31.6` | Soporte OpenMP nativo y `-fsanitize=address,undefined` |
@@ -84,8 +85,8 @@ Capturas -> practice/infrastructure/input_loader.py
 | **Compilador C/C++** | `g++ (Debian 14.2.0-19) 14.2.0` + `cmake version 3.31.6` | Compilación local `Release` y `Sanitize` verificada |
 
 ### 3.2 Clúster Objetivo de Evaluación (4 Nodos)
-- **Por nodo:** CPU Intel híbrida (**6 P-cores / 12 hilos + 8 E-cores = 20 hilos lógicos**) + **1× NVIDIA RTX 3050** (~9 TFLOPS FP32, **1:64 en FP64**).
-- **Total clúster:** 80 hilos lógicos + 4 GPUs.
+- **Por nodo:** CPU Intel híbrida (**6 P-cores con Hyper-Threading = 12 hilos + 8 E-cores sin Hyper-Threading = 8 hilos $\rightarrow$ 14 núcleos físicos / 20 hilos lógicos**) + **1× NVIDIA RTX 3050** (~9 TFLOPS FP32, **1:64 en FP64**).
+- **Total clúster:** 56 núcleos físicos / 80 hilos lógicos + 4 GPUs.
 
 ---
 
@@ -94,7 +95,8 @@ Capturas -> practice/infrastructure/input_loader.py
 Se ha desplegado la arquitectura de **7 agentes especializados + Orquestador (0)** con sus 8 *system prompts* en `.agents/prompts/` y sus **8 skills** en `.agents/skills/` (enlazadas en `.gemini/skills -> ../.agents/skills`):
 - `hipatia-contract-guard`, `python-profiler-oracle`, `cpp-flat-porting`, `numeric-validator-19`, `hpc-parallelizer`, `benchmark-methodology`, `step-by-step-documenter`, `git-sync-gatekeeper`.
 - **Política activa de modelos LLM (`AGENTS.md` / `CLAUDE.md`):** Prioridad exclusiva sobre la familia Google Gemini de última generación en T3 Code (`Orchestrator (Carbon / Neon / Argon)` y `Gemini 4 Carbon / Hydrogen / Neon`), excluyendo modelos de Claude por limitación de cuota de tokens y prohibiendo los alias heredados `pro`, `flash` y `flash_lite`.
-- **Panel independiente de autoevaluación (`check_control.sh`):** Script único en la raíz del proyecto (`./check_control.sh`, `--quick`, `--full`) que audita en 6 controles automáticos el contrato del profesor (historial Git desde el commit inicial), ausencia de literales/referencias prohibidas, compilación estricta `Release`/`Sanitize`, ausencia de fugas de memoria (`ASAN/UBSAN/LSAN`), validación oficial `19/19 [OK]` sin `NaN`/`Inf` e higiene del repositorio (`< 50 MB`).
+- **Panel independiente de autoevaluación (`check_control.sh`):** Script único en la raíz del proyecto (`./check_control.sh`, `--quick`, `--full`) que audita en **7 controles automáticos** el contrato del profesor (historial Git desde el commit inicial), ausencia de literales/referencias prohibidas, compilación estricta `Release`/`Sanitize`, ausencia de fugas de memoria (`ASAN/UBSAN/LSAN`), paralelización OpenMP del Bloque 2 (enlace `libgomp`, políticas `static`/`dynamic`/`guided`, bloqueo `OpenBLAS 1T`, guarda espacial `Thermal`, invarianza `1T vs NT` + repetibilidad `NT_A == NT_B` anti-*data-race*, cruce espacial y *speedup* mínimo), validación oficial `19/19 [OK]` sin `NaN`/`Inf` (hasta `xlarge` en equipos con $\ge 14\text{ GiB}$ RAM) e higiene del repositorio (`< 50 MB`).
+- **Bitácora general de incidencias Humano–IA ([`Bitacora_incidencias_ia_defensa.md`](Bitacora_incidencias_ia_defensa.md)):** Documento vivo actualizado en cada hito/cambio para trazabilidad técnica y defensa oral.
 
 ---
 

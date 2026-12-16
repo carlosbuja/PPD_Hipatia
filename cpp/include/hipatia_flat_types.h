@@ -46,6 +46,9 @@ typedef enum HipatiaOmpSchedule {
   HIPATIA_OMP_SCHED_GUIDED  = 3
 } HipatiaOmpSchedule;
 
+int hipatia_omp_max_threads(void);
+int hipatia_detect_physical_cores(void);
+
 #ifdef __cplusplus
 }
 #endif
