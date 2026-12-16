@@ -64,7 +64,7 @@ Capturas -> practice/infrastructure/input_loader.py
 
 ## 3. Inventario de Hardware y Cadena de Herramientas Verificada
 
-### 3.1 Equipo Actual de Desarrollo/Laboratorio (`DESKTOP-ER0FP09`, WSL2)
+### 3.1 Nodo del Laboratorio / PC-Lab (WSL2 — 4 Nodos Idénticos en Red)
 | Componente | Especificación Verificada | Observaciones |
 | :--- | :--- | :--- |
 | **Sistema Operativo** | Linux `6.18.58.1-microsoft-standard-WSL2` (`x86_64`) | Entorno Debian/Ubuntu sobre WSL2 |
@@ -84,9 +84,10 @@ Capturas -> practice/infrastructure/input_loader.py
 | **Python** | `Python 3.13.5` | Entorno aislado en `.venv/` |
 | **Compilador C/C++** | `g++ (Debian 14.2.0-19) 14.2.0` + `cmake version 3.31.6` | Compilación local `Release` y `Sanitize` verificada |
 
-### 3.2 Clúster Objetivo de Evaluación (4 Nodos)
-- **Por nodo:** CPU Intel híbrida (**6 P-cores con Hyper-Threading = 12 hilos + 8 E-cores sin Hyper-Threading = 8 hilos $\rightarrow$ 14 núcleos físicos / 20 hilos lógicos**) + **1× NVIDIA RTX 3050** (~9 TFLOPS FP32, **1:64 en FP64**).
-- **Total clúster:** 56 núcleos físicos / 80 hilos lógicos + 4 GPUs.
+### 3.2 Clúster Objetivo de Evaluación (4 Nodos WSL2 Interconectados)
+- **Arquitectura:** 4 ordenadores idénticos ejecutando **WSL2 (Debian/Ubuntu sobre Windows)** conectados en red local entre sí.
+- **Por nodo:** CPU híbrida **`Intel(R) Core(TM) i5-14400F`** (**6 P-cores con Hyper-Threading = 12 hilos + 4 E-cores sin Hyper-Threading = 4 hilos $\rightarrow$ 10 núcleos físicos / 16 hilos lógicos**, virtualizados como `8×2` por Hyper-V en WSL2) + **`15,54 GiB` RAM** + **1× NVIDIA GeForce RTX 3050 (8 GB VRAM, ~9 TFLOPS FP32, 1:64 en FP64)**.
+- **Total clúster:** **40 núcleos físicos / 64 hilos lógicos + 4 GPUs NVIDIA RTX 3050**.
 
 ---
 

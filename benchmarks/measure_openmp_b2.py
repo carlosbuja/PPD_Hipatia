@@ -6,7 +6,7 @@ Complies with `benchmark-methodology` (Tema 4):
 - Strict separation of sequential language gain G_lang = T_Python / T_C++(1)
   vs parallel speedup S_N = T_C++(1) / T_C++(N), efficiency E_N = S_N / N,
   and Amdahl parallel fraction P = (1 - 1/S_N) / (1 - 1/N).
-- Automatic topology adaptation (12T PC-Casa Ryzen 5 3600 / 20T PC-Lab 6P+8E)
+- Automatic topology adaptation (12T PC-Casa Ryzen 5 3600 / 16T PC-Lab i5-14400F 6P+4E)
   and RAM guard (< 14 GiB skips View+Rad xlarge to prevent OOM).
 """
 

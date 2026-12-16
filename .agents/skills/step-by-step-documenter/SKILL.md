@@ -20,7 +20,7 @@ Execute **immediately upon closing any step or submodel milestone**—never defe
      2. *Qué rediseño se implementó en C++/HPC*
      3. *Justificación matemática y validación numérica (cumplimiento 19/19)*
      4. *Ganancia de complejidad asintótica y tiempo medido*
-   - Connect technical findings directly to the 6 core defense questions (100h dependency & spatial crossover in Thermal; FP32 vs FP64 1:64 ratio on RTX 3050; dynamic scheduling on hybrid 6P+8E cores; single LU factorization in Rad; Amdahl vs Gustafson; language gain vs parallel speedup).
+   - Connect technical findings directly to the 6 core defense questions (100h dependency & spatial crossover in Thermal; FP32 vs FP64 1:64 ratio on RTX 3050; dynamic scheduling on hybrid 6P+4E i5-14400F cores; single LU factorization in Rad; Amdahl vs Gustafson; language gain vs parallel speedup).
 
 2. **Update `docs/memoria/Bitacora_incidencias_ia_defensa.md` (General Incident & Change Log):**
    - Append any new engineering, hardware, environment, human-correction, or AI-generated incident/fix encountered in the active block (`B0..B5`) so the defense log stays continuously up to date across every change and milestone.

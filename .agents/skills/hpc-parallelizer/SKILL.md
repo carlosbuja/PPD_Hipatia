@@ -9,8 +9,8 @@ description: >-
 # HPC Parallelizer (OpenMP, MPI, GPU)
 
 ## Target Cluster Architecture
-- **Lab Evaluation Cluster:** 4 nodes, each with a hybrid Intel CPU (6 P-cores with HT / 12 threads + 8 E-cores without HT / 8 threads = **14 physical cores / 20 logical threads per node**, 56 physical cores / 80 logical threads total) and **1x NVIDIA RTX 3050** (~9 TFLOPS FP32, throttled **1:64 in FP64**).
-- **Lab Workstation (`i5-14400F` WSL2):** 6 P-cores with HT (12 threads) + 4 E-cores without HT (4 threads) = **10 physical cores / 16 logical threads** (virtualized as `8x2` by Hyper-V in WSL2; `detect_physical_cores()` handles both native `sysfs` `14C/20T` and WSL2 `10C/16T`) + NVIDIA RTX 3050 8 GB.
+- **Lab Evaluation Cluster (4 identical networked WSL2 PCs):** Each node runs Debian/Ubuntu under WSL2 on a hybrid **`Intel(R) Core(TM) i5-14400F`** (6 P-cores with HT / 12 threads + 4 E-cores without HT / 4 threads = **10 physical cores / 16 logical threads per node**, virtualized as `8x2` by Hyper-V in WSL2; `detect_physical_cores()` reconstructs the exact `10` physical cores; **40 physical cores / 64 logical threads total**) + `15.54 GiB` RAM + **1x NVIDIA RTX 3050 8 GB** (~9 TFLOPS FP32, throttled **1:64 in FP64**).
+- **Home Dev Workstation (`PC-Casa` WSL2):** AMD Ryzen 5 3600 (6 physical cores / 12 logical threads, `7.72 GiB` RAM) + NVIDIA RTX 2060.
 
 ## Block-by-Block Rules
 
@@ -21,7 +21,7 @@ description: >-
 
 ### Block 3: MPI + OpenMP Hybrid Orchestration
 - Overlap Branch 1 (`run_geometry_model` $\rightarrow$ `run_radiation_model`) concurrently with Branch 2 (`run_thermal_model`), and/or distribute cells across the 4 MPI nodes.
-- Enforce **zero oversubscription**: $\text{ranks\_per\_node} \times \text{OMP\_NUM\_THREADS} \le 20$ (or local logical cores).
+- Enforce **zero oversubscription**: $\text{ranks\_per\_node} \times \text{OMP\_NUM\_THREADS} \le 16$ per Lab WSL2 node ($\le 12$ on PC-Casa), noting that `hwloc`/OpenMPI under WSL2 sees Hyper-V's virtualized `8x2` topology.
 - Separately instrument `T_COM` (MPI serialization + transfers) and `T_PROC` (compute).
 
 ### Block 4: GPU Acceleration (RTX 3050)

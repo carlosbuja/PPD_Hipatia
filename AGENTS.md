@@ -58,8 +58,8 @@ La región cronometrada por el evaluador es únicamente `execute_models(inputs)`
   - **Bloque 3 (2,00 pts, mín. 1,00):** Orquestación MPI + OpenMP (solapamiento Rama 1 || Rama 2 y/o reparto entre nodos sin sobresuscripción).
   - **Bloque 4 (1,50 pts, sin mín.):** GPU (`#pragma omp target` / CUDA), separación explícita de tiempo PCIe (`T_COM`) y kernel (`T_PROC`) con `cudaDeviceSynchronize()`.
   - **Bloque 5 (1,50 pts, memoria obligatoria):** Estudio bidimensional **Amdahl × Gustafson** (con *warm-up*, repeticiones, *boxplots*, separando ganancia de lenguaje `T_Py / T_C++(1)` de *Speedup* real `S_N = T_C++(1) / T_C++(N)`) + **Documentación completa de Agentes IA, Prompts, Skills, Tokens (entrada/salida) y errores corregidos**.
-- **Hardware del clúster de evaluación (4 nodos):**
-  - Cada nodo: CPU Intel híbrida (**6 P-cores / 12 hilos + 8 E-cores = 20 hilos lógicos**) + **GPU NVIDIA RTX 3050** (muy rápida en FP32 ~9 TFLOPS, recortada **1:64 en FP64**). Total clúster: 80 hilos lógicos + 4 GPUs.
+- **Hardware del clúster de evaluación (4 nodos WSL2 idénticos interconectados):**
+  - Cada nodo (PC con WSL2 Debian/Ubuntu sobre Windows): CPU Intel híbrida **`Intel Core i5-14400F` (6 P-cores con HT / 12 hilos + 4 E-cores sin HT / 4 hilos = 10 núcleos físicos / 16 hilos lógicos**, virtualizados como `8×2` por Hyper-V en WSL2) + `15,54 GiB` RAM + **GPU NVIDIA RTX 3050 8 GB** (muy rápida en FP32 ~9 TFLOPS, recortada **1:64 en FP64**). Total clúster: **40 núcleos físicos / 64 hilos lógicos + 4 GPUs**.
 
 ---
 
@@ -290,7 +290,7 @@ Guardar cada prompt en `.agents/prompts/<nn_nombre>.md`.
   Eres el Ingeniero Experimental de Rendimiento (Tema 4) de Hipatia.
   Automatiza en `benchmarks/` las baterías reproducibles para el laboratorio (warm-up previo + N>=5 repeticiones + exportación CSV + gráficas matplotlib con boxplots).
   REGLA CRÍTICA: Separa siempre la ganancia secuencial de lenguaje (`T_Python(1) / T_C++(1)`) del Speedup paralelo real (`S_N = T_C++(1) / T_C++(N)`, `E_N = S_N / N`, Paralelibilidad `P`).
-  Cubre el estudio bidimensional completo: Escalabilidad Fuerte (Amdahl: 1..20 hilos Intel 6P+8E y 1..4 nodos MPI) y Escalabilidad por Tamaño (Gustafson: `base`, `medium`, `large`, `xlarge`).
+  Cubre el estudio bidimensional completo: Escalabilidad Fuerte (Amdahl: 1..16 hilos Intel i5-14400F 6P+4E bajo WSL2 y 1..4 nodos MPI) y Escalabilidad por Tamaño (Gustafson: `base`, `medium`, `large`, `xlarge`).
   ```
 
 ### Agente 6: Documentador Técnico Paso a Paso y Cronista IA
@@ -301,7 +301,7 @@ Guardar cada prompt en `.agents/prompts/<nn_nombre>.md`.
   1. Actualiza en caliente el archivo correspondiente de `docs/memoria/` (`B0` a `B5`) redactando con rigor de 4º de Ingeniería Informática:
      - Qué módulo/función se ha abordado y su diseño de memoria plana 1D.
      - REGISTRO DE CAMBIOS DRÁSTICOS: Si la implementación C++/HPC se apartó significativamente de cómo lo hacía el Python original, incluye una subsección específica **"Justificación de Rediseño Algorítmico"** detallando cómo funcionaba en Python, qué se cambió, por qué mantiene equivalencia dentro de las tolerancias de los 19/19 checks y qué ganancia de complejidad/tiempo logra.
-     - Conexión explícita con las 6 preguntas clave de defensa (dependencia de 100h y punto de cruce en Thermal, FP32 vs FP64 1:64 en RTX 3050, schedule dinámico en 6P+8E, LU única en Rad, Amdahl vs Gustafson) y evidencias (`T_pack`, `T_COM`, `T_PROC`).
+     - Conexión explícita con las 6 preguntas clave de defensa (dependencia de 100h y punto de cruce en Thermal, FP32 vs FP64 1:64 en RTX 3050, schedule dinámico en 6P+4E i5-14400F, LU única en Rad, Amdahl vs Gustafson) y evidencias (`T_pack`, `T_COM`, `T_PROC`).
   2. Registra en `.agents/logs/ai_engineering_log.md`: fecha, bloque, agente/skill usada, modelo LLM empleado (exclusivamente familia Gemini moderna: `Orchestrator Carbon / Neon / Argon` o `Gemini 4 Carbon / Hydrogen / Neon`, sin consumo de cuota Claude y verificando que no se usen alias heredados `Pro`/`Flash`), tokens de entrada/salida consumidos, errores cazados por el Verificador y la nota de relevo exacta para continuar en el otro PC.
   ```
 
@@ -352,9 +352,9 @@ Guardar cada prompt en `.agents/prompts/<nn_nombre>.md`.
 
 ### 5. `hpc-parallelizer`
 - **Cuándo usarla:** Bloques 2 (OpenMP), 3 (MPI + OpenMP) y 4 (GPU).
-- **Reglas del hardware del laboratorio (Intel 6P+8E = 20T + RTX 3050):**
+- **Reglas del hardware del laboratorio (4 nodos WSL2 Intel i5-14400F 6P+4E = 10C/16T + RTX 3050):**
   - **B2 (OpenMP):** Comparar `schedule(static)`, `dynamic` y `guided` en `ray_tracing`; aplicar cláusula condicional `if(n_th >= threshold)` en `Thermal` para evitar penalización por las 15.000 barreras en `base` (`N_th=61`).
-  - **B3 (MPI+OpenMP):** Solapar Rama 1 (`View->Rad`) y Rama 2 (`Thermal`) y/o particionar celdas entre los 4 nodos con **cero sobresuscripción** de los 20 hilos/nodo; cronometrar `T_COM` separado de `T_PROC`.
+  - **B3 (MPI+OpenMP):** Solapar Rama 1 (`View->Rad`) y Rama 2 (`Thermal`) y/o particionar celdas entre los 4 nodos WSL2 con **cero sobresuscripción** de los 16 hilos/nodo (teniendo en cuenta la virtualización `8×2` de Hyper-V en `hwloc`/OpenMPI); cronometrar `T_COM` separado de `T_PROC`.
   - **B4 (GPU RTX 3050):** Kernels FP32 en `View`/`Rad` (`ray_tracing`, `Perez`, productos matriciales), justificando por qué `Thermal` penaliza en GPU (pasos secuenciales + recorte 1:64 en FP64), con `cudaDeviceSynchronize()` obligatorio y separación `T_PCIe` vs `T_Kernel`.
 
 ### 6. `benchmark-methodology`
