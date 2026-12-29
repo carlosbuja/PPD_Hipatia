@@ -17,10 +17,10 @@ for arg in "$@"; do
       cat <<'EOF'
 Uso: ./check_control.sh [--quick | --full | --help]
 
-Panel de autoevaluación para el Reto Hipatia (7 controles: contrato, memoria C++, paralelización OpenMP B2 y corrector oficial):
-  (sin opciones)  Modo estándar (~30 s): ejecuta los 7 controles con verificación OpenMP B2 y validación 19/19 en 'base' (iso + aniso).
-  --quick         Modo rápido (~3 s): comprueba contrato, cero trampas, compilación, ASAN/UBSAN, auditoría estática/binaria OpenMP e higiene Git.
-  --full          Modo completo (~3-4 min): añade paridad 1T en base/aniso, speedup OpenMP en 'large' y validación 19/19 en 'base', 'medium', 'large' + 'xlarge' (si RAM >= 14 GiB).
+Panel de autoevaluación para el Reto Hipatia (8 controles: contrato, memoria C++, OpenMP B2, MPI+OpenMP B3 y corrector oficial):
+  (sin opciones)  Modo estándar (~45 s): ejecuta los 8 controles con verificación OpenMP B2, MPI+OpenMP B3 y validación 19/19 en 'base' (iso + aniso).
+  --quick         Modo rápido (~3 s): comprueba contrato, cero trampas, compilación, ASAN/UBSAN, auditoría estática/binaria OpenMP+MPI e higiene Git.
+  --full          Modo completo (~4 min): añade paridad 1T en base/aniso, speedup OpenMP en 'large', MPI+OpenMP B3 y validación 19/19 en 'base', 'medium', 'large' + 'xlarge' (si RAM >= 14 GiB).
   -h, --help      Muestra esta ayuda.
 EOF
       exit 0
@@ -83,14 +83,14 @@ record_skip() {
 }
 
 printf "${C_BOLD}========================================================================${C_RESET}\n"
-printf "${C_BOLD}  PANEL DE CONTROL HIPATIA (Contrato + Memoria + OpenMP B2 + 19/19)    ${C_RESET}\n"
+printf "${C_BOLD}  PANEL DE CONTROL HIPATIA (Contrato + Mem + OMP B2 + MPI B3 + 19/19)  ${C_RESET}\n"
 printf "${C_BOLD}  Modo: %-10s | Entorno: %s${C_RESET}\n" "$MODE" "$(uname -s -m)"
 printf "${C_BOLD}========================================================================${C_RESET}\n\n"
 
 # ------------------------------------------------------------------------------
-# Control 1/7: Frontera legal del profesor intacta (actual + historial Git)
+# Control 1/8: Frontera legal del profesor intacta (actual + historial Git)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 1/7] Frontera legal del profesor intacta (rutas prohibidas)${C_RESET}\n"
+printf "${C_CYAN}[Control 1/8] Frontera legal del profesor intacta (rutas prohibidas)${C_RESET}\n"
 FIXED_PATHS=(
   central_data_model/
   exports_and_plots/
@@ -119,9 +119,9 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 2/7: Cero trampas, cero tamaños fijos y paralelismo legal
+# Control 2/8: Cero trampas, cero tamaños fijos y paralelismo legal
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 2/7] Cero constantes literales, cero lecturas de referencias y paralelismo legal${C_RESET}\n"
+printf "${C_CYAN}[Control 2/8] Cero constantes literales, cero lecturas de referencias y paralelismo legal${C_RESET}\n"
 C2_OK=1
 
 LIT_HITS="$(grep -rnw --exclude-dir='build*' --exclude-dir='__pycache__' \
@@ -157,9 +157,9 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 3/7: Compilación estricta C++17 (Release y Sanitize con -Werror)
+# Control 3/8: Compilación estricta C++17 (Release y Sanitize con -Werror)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 3/7] Compilación C++17 estricta (-Wall -Wextra -Werror)${C_RESET}\n"
+printf "${C_CYAN}[Control 3/8] Compilación C++17 estricta (-Wall -Wextra -Werror)${C_RESET}\n"
 C3_LOG="$TMP_DIR/cmake_build.log"
 if (cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Release && \
     cmake --build cpp/build --parallel && \
@@ -174,9 +174,9 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 4/7: Detectores automáticos de memoria C++ (ASAN / UBSAN / LSAN)
+# Control 4/8: Detectores automáticos de memoria C++ (ASAN / UBSAN / LSAN)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 4/7] Auditoría automática de memoria (ASAN / UBSAN / LSAN)${C_RESET}\n"
+printf "${C_CYAN}[Control 4/8] Auditoría automática de memoria (ASAN / UBSAN / LSAN)${C_RESET}\n"
 mapfile -t SAN_BINS < <(find "$SCRIPT_DIR/cpp/build-sanitize" -maxdepth 1 -type f -executable -name 'test_*_sanitize' | sort)
 if [[ "${#SAN_BINS[@]}" -eq 0 ]]; then
   record_fail "No se encontró ningún binario cpp/build-sanitize/test_*_sanitize."
@@ -200,9 +200,9 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 5/7: Paralelización OpenMP (Bloque 2: enlace, determinismo, umbral y speedup)
+# Control 5/8: Paralelización OpenMP (Bloque 2: enlace, determinismo, umbral y speedup)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 5/7] Control de paralelización OpenMP (Bloque 2)${C_RESET}\n"
+printf "${C_CYAN}[Control 5/8] Control de paralelización OpenMP (Bloque 2)${C_RESET}\n"
 LIB_SO="$SCRIPT_DIR/cpp/build/libhipatia_cpp.so"
 C5_OMP_OK=1
 
@@ -547,9 +547,282 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 6/7: Corrector oficial del profesor (19/19 checks y 0 NaN/Inf)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 6/7] Corrector oficial del profesor (practice.run_practice -> 19/19 checks)${C_RESET}\n"
+# Control 6/8: Orquestación híbrida MPI + OpenMP (Bloque 3)
+# ------------------------------------------------------------------------------
+printf "${C_CYAN}[Control 6/8] Control de orquestación híbrida MPI + OpenMP (Bloque 3)${C_RESET}\n"
+C6_MPI_OK=1
+
+if [[ ! -f "$LIB_SO" ]]; then
+  C6_MPI_OK=0
+  record_fail "B3.1: No existe $LIB_SO para auditar símbolos MPI."
+else
+  LDD_MPI="$(ldd "$LIB_SO" 2>&1 || true)"
+  NM_MPI="$(nm -D "$LIB_SO" 2>&1 || true)"
+  if ! grep -q 'libmpi' <<<"$LDD_MPI"; then
+    C6_MPI_OK=0
+    record_fail "B3.1: libhipatia_cpp.so no enlaza libmpi."
+  fi
+  for sym in hipatia_view_run_mpi hipatia_rad_run_mpi hipatia_thermal_sync_mpi hipatia_mpi_thread_budget hipatia_mpi_abort; do
+    if ! grep -qw "$sym" <<<"$NM_MPI"; then
+      C6_MPI_OK=0
+      record_fail "B3.1: Falta símbolo exportado '$sym' en libhipatia_cpp.so."
+    fi
+  done
+fi
+
+for pat in RTLD_GLOBAL flock _configure_mpi_process_affinity; do
+  if ! grep -q "$pat" practice/student/geometry_model.py; then
+    C6_MPI_OK=0
+    record_fail "B3.1: Falta '$pat' en practice/student/geometry_model.py."
+  fi
+done
+
+for pat in LAST_MPI_TIMINGS hipatia_mpi_abort; do
+  if ! grep -q "$pat" practice/student/execution.py; then
+    C6_MPI_OK=0
+    record_fail "B3.1: Falta '$pat' en practice/student/execution.py."
+  fi
+done
+
+if [[ "$C6_MPI_OK" -eq 1 ]]; then
+  printf "        - B3.1 Auditoría binaria y estática MPI+OpenMP: libmpi + 5 símbolos ABI + RTLD_GLOBAL/flock/afinidad + abort [OK]\n"
+fi
+
+if [[ "$MODE" == "quick" ]]; then
+  if [[ "$C6_MPI_OK" -eq 1 ]]; then
+    record_pass "B3.1 verificado (B3.2 omitido en --quick; ejecuta './check_control.sh' para control MPI dinámico)."
+  fi
+elif ! command -v mpirun >/dev/null 2>&1; then
+  C6_MPI_OK=0
+  record_fail "B3.2: No se encontró 'mpirun' en PATH."
+elif [[ -z "$PYTHON_BIN" ]]; then
+  C6_MPI_OK=0
+  record_fail "B3.2: No se encontró intérprete Python para ejecutar pruebas MPI."
+elif [[ "$C6_MPI_OK" -eq 1 ]]; then
+  parse_mpi_report() {
+    local rlabel="$1"
+    "$PYTHON_BIN" - "$SCRIPT_DIR/practice/outputs/report.json" "$rlabel" <<'PYEOF'
+import json, sys
+
+def reject_nonfinite(tok):
+  raise ValueError(f'Valor JSON no finito detectado: {tok}')
+
+with open(sys.argv[1], 'r', encoding='utf-8') as f:
+  data = json.load(f, parse_constant=reject_nonfinite)
+checks = data.get('checks', [])
+passed = bool(data.get('passed')) and len(checks) == 19 and all(c.get('passed') for c in checks)
+if not passed:
+  failed = [c['name'] for c in checks if not c.get('passed')]
+  print(f'FAIL:{sys.argv[2]}:{len(checks)}:failed={failed}')
+  sys.exit(1)
+print(f'OK:{len(checks)}/19')
+PYEOF
+  }
+
+  B3_PIPELINED_LOG="$TMP_DIR/b3_pipelined_np2.log"
+  if timeout 60s env OPENBLAS_NUM_THREADS=1 mpirun -np 2 "$PYTHON_BIN" -m practice.run_practice --sky-model anisotropic --problem-size base >"$B3_PIPELINED_LOG" 2>&1; then
+    P_SUM="$(parse_mpi_report "pipelined_np2" 2>&1 || true)"
+    if [[ "$P_SUM" == OK:* ]]; then
+      printf "        - B3.2a pipelined  (mpirun -np 2, base/anisotropic) -> %s\n" "$P_SUM"
+    else
+      C6_MPI_OK=0
+      record_fail "B3.2a report.json inválido en pipelined (-np 2): $P_SUM"
+    fi
+  else
+    C6_MPI_OK=0
+    record_fail "B3.2a fallo o timeout en pipelined (mpirun -np 2). Últimas líneas:"
+    tail -n 30 "$B3_PIPELINED_LOG" || true
+  fi
+
+  B3_DAG_LOG="$TMP_DIR/b3_dag_split_np3.log"
+  if timeout 60s env HIPATIA_MPI_STRATEGY=dag_split OPENBLAS_NUM_THREADS=1 mpirun -np 3 "$PYTHON_BIN" -m practice.run_practice --sky-model anisotropic --problem-size base >"$B3_DAG_LOG" 2>&1; then
+    D_SUM="$(parse_mpi_report "dag_split_np3" 2>&1 || true)"
+    if [[ "$D_SUM" == OK:* ]]; then
+      printf "        - B3.2b dag_split  (mpirun -np 3, base/anisotropic) -> %s\n" "$D_SUM"
+    else
+      C6_MPI_OK=0
+      record_fail "B3.2b report.json inválido en dag_split (-np 3): $D_SUM"
+    fi
+  else
+    C6_MPI_OK=0
+    record_fail "B3.2b fallo o timeout en dag_split (mpirun -np 3). Últimas líneas:"
+    tail -n 30 "$B3_DAG_LOG" || true
+  fi
+
+  B3_PAR_SCRIPT="$TMP_DIR/b3_parity_np3.py"
+  cat >"$B3_PAR_SCRIPT" <<'PYEOF'
+import os
+from pathlib import Path
+import sys
+import traceback
+
+import numpy as np
+
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root))
+
+from practice.infrastructure.input_loader import load_practice_inputs
+from practice.student import execution, geometry_model, radiation_model, thermal_model
+
+
+def collect_cells(district):
+  cells = []
+  for surf in district.urban_surfaces:
+    cells.extend(surf.cells or [])
+  return cells
+
+
+def snapshot_rad(district, cells):
+  return {
+    'beam': np.vstack([c.beam_irradiance['hour'] for c in cells]).copy(),
+    'diff': np.vstack([c.diffuse_irradiance['hour'] for c in cells]).copy(),
+    'refl': np.vstack([c.reflected_irradiance['hour'] for c in cells]).copy(),
+    'glob': np.vstack([c.global_irradiance['hour'] for c in cells]).copy(),
+    'eb': float(district.energy_balance),
+  }
+
+
+def clear_view_and_rad(district, cells):
+  district.patches_data = None
+  district.urban_surfaces_view_factors = None
+  if hasattr(district, '_hipatia_flat_view'):
+    delattr(district, '_hipatia_flat_view')
+  for c in cells:
+    c.viewed_surfaces = None
+    c.transmissivity_patches = None
+    c.weights_sky_patches = None
+    c.beam_irradiance.clear()
+    c.diffuse_irradiance.clear()
+    c.reflected_irradiance.clear()
+    c.global_irradiance.clear()
+    c.unoccluded_beam_irradiance = None
+    c.unoccluded_diffuse_irradiance = None
+    c.unoccluded_reflected_irradiance = None
+    c.radiation_metrics = {}
+
+
+inputs = load_practice_inputs(sky_model='anisotropic', problem_size='base')
+res_mpi = execution.execute_models(inputs)
+tinfo = dict(execution.LAST_MPI_TIMINGS)
+
+world_rank = int(tinfo.get('world_rank', -1))
+local_size = int(tinfo.get('local_size', 1))
+omp_thr = int(tinfo.get('omp_threads_per_rank', 1))
+n_cpu = os.cpu_count() or 1
+
+if local_size * omp_thr > n_cpu:
+  print(f'ERROR B3.2c oversubscription: rank={world_rank}, local_size={local_size}, omp_threads={omp_thr}, cpu_count={n_cpu}')
+  execution._MPI_ABORTED = True
+  try:
+    geometry_model._get_lib().hipatia_mpi_abort(1)
+  except Exception:
+    pass
+  sys.exit(1)
+
+if world_rank == 0:
+  try:
+    for mod_name in ('view', 'rad', 'thermal'):
+      mt = tinfo.get(mod_name, {})
+      t_proc = float(mt.get('T_proc_cpp_s', -1.0))
+      t_comm = float(mt.get('T_comm_mpi_s', -1.0))
+      if not (t_proc > 0.0 and t_comm >= 0.0):
+        raise AssertionError(f'Invalid MPI timings for {mod_name}: T_proc={t_proc}, T_comm={t_comm}')
+
+    fv_mpi = res_mpi.geometry.district._hipatia_flat_view
+    v_mpi = {
+      'sw': fv_mpi['is_shared_wall'].copy(),
+      'lbl': fv_mpi['viewed_labels'].copy(),
+      'tau': fv_mpi['transmissivity_patches'].copy(),
+      'vf': fv_mpi['view_factors'].copy(),
+      'w': fv_mpi['weights_sky_patches'].copy(),
+    }
+    cells_mpi = collect_cells(res_mpi.geometry.district)
+    r_mpi = snapshot_rad(res_mpi.radiation.district, cells_mpi)
+    th_mpi = {k: v.copy() for k, v in res_mpi.thermal.arrays.items()}
+
+    # Run 1-process native baseline locally on rank 0 without calling MPI collectives
+    inp_1p = load_practice_inputs(sky_model='anisotropic', problem_size='base')
+    dist_1p = inp_1p.geometry_radiation.district
+    cells_1p = collect_cells(dist_1p)
+    clear_view_and_rad(dist_1p, cells_1p)
+    geometry_model.run_geometry_model(dist_1p, inp_1p.geometry_radiation.geometry)
+    radiation_model.run_radiation_model(dist_1p, inp_1p.geometry_radiation.radiation)
+    th_1p = thermal_model.run_thermal_model(inp_1p.thermal).arrays
+
+    fv_1p = dist_1p._hipatia_flat_view
+    v_diff = max(
+      float(np.sum(fv_1p['is_shared_wall'] != v_mpi['sw'])),
+      float(np.sum(fv_1p['viewed_labels'] != v_mpi['lbl'])),
+      float(np.max(np.abs(fv_1p['transmissivity_patches'].astype(np.float64) - v_mpi['tau'].astype(np.float64)))),
+      float(np.max(np.abs(fv_1p['view_factors'].astype(np.float64) - v_mpi['vf'].astype(np.float64)))),
+      float(np.max(np.abs(fv_1p['weights_sky_patches'] - v_mpi['w']))),
+    )
+    r_1p = snapshot_rad(dist_1p, cells_1p)
+    r_diff = max(
+      float(np.max(np.abs(r_1p[k].astype(np.float64) - r_mpi[k].astype(np.float64))))
+      for k in ('beam', 'diff', 'refl', 'glob')
+    )
+    r_diff = max(r_diff, abs(r_1p['eb'] - r_mpi['eb']))
+
+    f64_keys = (
+      'surface_temperature_indoor',
+      'surface_temperature_outdoor',
+      'surface_heat_flux_indoor',
+      'surface_heat_flux_outdoor',
+      'surface_radiant_heat_flux',
+      'surface_long_radiant_heat_flux',
+      'surface_radiosity',
+    )
+    th_diff = max(float(np.max(np.abs(th_1p[k] - th_mpi[k]))) for k in f64_keys)
+    iter_diff = int(np.max(np.abs(th_1p['number_iterations'] - th_mpi['number_iterations'])))
+    conv_diff = int(np.sum(th_1p['convergence_indoor'] != th_mpi['convergence_indoor'])) + int(
+      np.sum(th_1p['convergence_outdoor'] != th_mpi['convergence_outdoor'])
+    )
+
+    if v_diff >= 1e-6 or r_diff >= 1e-6 or th_diff >= 1e-6 or iter_diff != 0 or conv_diff != 0:
+      raise AssertionError(
+        f'Parity mismatch 1P vs 3MPI: view={v_diff:.3e}, rad={r_diff:.3e}, th={th_diff:.3e}, iter={iter_diff}, conv={conv_diff}'
+      )
+
+    print(
+      f'        - B3.2c Presupuesto y paridad 1P vs 3MPI: '
+      f'local_size={local_size}*{omp_thr}<={n_cpu} | '
+      f'view={v_diff:.1e}, rad={r_diff:.1e}, th={th_diff:.1e}, iter={iter_diff}, conv={conv_diff} | '
+      f'T_PROC/T_COM(s) view={tinfo["view"]["T_proc_cpp_s"]:.3f}/{tinfo["view"]["T_comm_mpi_s"]:.3f} '
+      f'rad={tinfo["rad"]["T_proc_cpp_s"]:.3f}/{tinfo["rad"]["T_comm_mpi_s"]:.3f} '
+      f'th={tinfo["thermal"]["T_proc_cpp_s"]:.3f}/{tinfo["thermal"]["T_comm_mpi_s"]:.3f}'
+    )
+  except BaseException:
+    traceback.print_exc()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    execution._MPI_ABORTED = True
+    try:
+      geometry_model._get_lib().hipatia_mpi_abort(1)
+    except Exception:
+      pass
+    sys.exit(1)
+PYEOF
+  B3_PAR_LOG="$TMP_DIR/b3_parity_np3.log"
+  if timeout 60s env HIPATIA_MPI_BENCHMARK=1 OPENBLAS_NUM_THREADS=1 mpirun -np 3 "$PYTHON_BIN" "$B3_PAR_SCRIPT" "$SCRIPT_DIR" >"$B3_PAR_LOG" 2>&1; then
+    cat "$B3_PAR_LOG"
+  else
+    C6_MPI_OK=0
+    record_fail "B3.2c fallo en presupuesto/paridad 1P vs 3MPI:"
+    tail -n 30 "$B3_PAR_LOG" || true
+  fi
+
+  if [[ "$C6_MPI_OK" -eq 1 ]]; then
+    record_pass "Control MPI + OpenMP B3 superado (pipelined, dag_split, sin sobresuscripción, T_PROC/T_COM y paridad 1P vs 3MPI)."
+  fi
+fi
+printf "\n"
+
+# ------------------------------------------------------------------------------
+# Control 7/8: Corrector oficial del profesor (19/19 checks y 0 NaN/Inf)
+# ------------------------------------------------------------------------------
+printf "${C_CYAN}[Control 7/8] Corrector oficial del profesor (practice.run_practice -> 19/19 checks)${C_RESET}\n"
 if [[ "$MODE" == "quick" ]]; then
   record_skip "Validación anual 19/19 omitida en modo --quick (ejecuta './check_control.sh' para verificarla)."
 elif [[ -z "$PYTHON_BIN" ]]; then
@@ -688,9 +961,9 @@ fi
 printf "\n"
 
 # ------------------------------------------------------------------------------
-# Control 7/7: Higiene de entrega en Git y límites de GitHub (< 50 MB)
+# Control 8/8: Higiene de entrega en Git y límites de GitHub (< 50 MB)
 # ------------------------------------------------------------------------------
-printf "${C_CYAN}[Control 7/7] Higiene de repositorio Git y exclusión de ficheros pesados${C_RESET}\n"
+printf "${C_CYAN}[Control 8/8] Higiene de repositorio Git y exclusión de ficheros pesados${C_RESET}\n"
 C7_OK=1
 
 if ! (git check-ignore -q data/ 2>/dev/null || grep -qx 'data/' .gitignore 2>/dev/null); then

@@ -76,6 +76,24 @@
 
 ---
 
+## Fase 3 (Bloque 3) — Orquestación Híbrida MPI + OpenMP
+
+### 3.1 Incidencias de entorno, afinidad y concurrencia híbrida
+1. **Encierro de núcleos por defecto en OpenMPI 5 (`--bind-to core`) combinado con la caché `dlopen` de `libgomp`:**
+   - **Qué ocurrió:** Bajo `mpirun -np 2` en Open MPI `5.0.7`, cada proceso MPI recibía una máscara de afinidad de **1 solo núcleo físico** (`[0, 1]` y `[2, 3]` en `Ryzen 5 3600`). Al cargar `libhipatia_cpp.so`, el constructor ELF de `libgomp` fijaba `omp_get_max_threads() = 2` permanentemente aunque se pidiesen más hilos. Además, `--map-by slot:PE=6 --bind-to core` abortaba con código `213` (`Out of resource`).
+   - **Solución:** Se implementó `_configure_mpi_process_affinity()` en [`practice/student/geometry_model.py`](../../practice/student/geometry_model.py) invocada **antes** de `_preload_lib()` (`RTLD_GLOBAL`), ampliando la afinidad a subconjuntos disjuntos de núcleos físicos antes de que `libgomp` congele el presupuesto OpenMP, y se protegió la compilación CMake concurrente con `fcntl.flock` en `cpp/build/.hipatia_build.lock` (movido desde `cpp/.hipatia_build.lock` para mantener limpio Git).
+
+### 3.2 Errores técnicos de la IA cazados y corregidos en Bloque 3
+2. **Bloqueo (deadlock) de 58 minutos por asimetría en `defer_unpack` y cierre `atexit` (`task-117`):**
+   - **El fallo de la IA:** En `execution.py`, la estrategia `pipelined` pasaba `defer_unpack=is_root_receiver or gather_to_all`, provocando que el `Rango 1` recibiese `None` en lugar de `(None, None)` y lanzase `TypeError: cannot unpack non-iterable NoneType object`. Al morir por la excepción, su manejador `atexit` invocaba `MPI_Finalize()` mientras el `Rango 0` esperaba eternamente en un `MPI_Allreduce` dentro de `Rad`.
+   - **Corrección:** Se pasó `defer_unpack=True` en **todos** los rangos en `pipelined`, se añadió `hipatia_mpi_abort(int)` en C++ junto a la guarda `_MPI_ABORTED` en `_atexit_mpi_finalize()` y captura `try/except BaseException` en [`practice/student/execution.py`](../../practice/student/execution.py) que ejecuta `MPI_Abort(MPI_COMM_WORLD, 1)` ante cualquier fallo, además de acotar todas las ejecuciones `mpirun` con `timeout`.
+3. **Acceso a memoria liberada (*use-after-free*, `SIGSEGV`) en `hipatia_rad_run_mpi` (`task-148`):**
+   - **El fallo de la IA:** Tras localizar la señal `11` (`exit 139`) con `addr2line`, se detectó que la etapa 3 (`reflected_irradiance`) llamaba a `cache.release_view_factors()` para liberar RAM antes de que el epílogo (`process_epi_local`) leyese las columnas `N` y `N+1` de `vf_full_ptr`. (Durante la corrección, un `edit_file` intermedio también afectó accidentalmente al bloque `else` de `hipatia_rad_run`, detectado de inmediato con `grep` y revertido).
+   - **Corrección:** Se copiaron `f_sink_local` y `f_sky_local` antes de liberar `cache.view_factors` y se puso `vf_full_ptr = nullptr`. Re-verificado en `task-165` con **`19/19 [OK]`** en `pipelined` (`-np 2`, `-np 3`) y `dag_split` (`-np 3`), y **paridad bit-a-bit `0,0`** entre `1` proceso y `3` rangos MPI.
+   - *(Además, en revisión previa a pruebas se corrigieron: auto-inclusión de `cpp/src/mpi/hipatia_mpi.h`, falta de `<cstring>` en `hipatia_rad.cpp`, caché única de `g_dag_vr_comm` en `hipatia_mpi_prepare_strategy()` para que `thermal_owner` no se bloquee al inicio en `dag_split`, y validación de `need_out_ptrs` en rangos intermedios cuando `gather_to_all != 0`).*
+
+---
+
 ## Regla Operativa de Mantenimiento (Bloques 2 $\rightarrow$ 5)
 
 A partir de este hito queda fijado en [`step-by-step-documenter`](../../.agents/skills/step-by-step-documenter/SKILL.md) y en [`06_documentador_paso_a_paso.md`](../../.agents/prompts/06_documentador_paso_a_paso.md) que **este documento se actualiza obligatoriamente** ante cada nuevo hito, cambio de arquitectura o incidencia humana/de IA en los **Bloques 3 (MPI + OpenMP), 4 (GPU RTX 3050) y 5 (Estudio Final y Defensa)**.

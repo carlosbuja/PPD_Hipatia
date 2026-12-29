@@ -7,6 +7,11 @@
 #include <string>
 #include <utility>
 
+#ifdef __linux__
+#include <sched.h>
+#include <unistd.h>
+#endif
+
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -111,12 +116,22 @@ inline int infer_intel_hybrid_cores_wsl(int total_logical) {
   return 0;
 }
 
-inline int compute_os_physical_cores() {
-#ifdef _OPENMP
-  const int hw_threads = std::max(1, omp_get_num_procs());
-#else
-  const int hw_threads = 1;
+inline int compute_os_logical_cpus() {
+#ifdef __linux__
+  const long n_onln = sysconf(_SC_NPROCESSORS_ONLN);
+  if (n_onln > 0) {
+    return static_cast<int>(n_onln);
+  }
 #endif
+#ifdef _OPENMP
+  return std::max(1, omp_get_num_procs());
+#else
+  return 1;
+#endif
+}
+
+inline int compute_os_physical_cores() {
+  const int hw_threads = compute_os_logical_cpus();
   const int sysfs_cores = detect_sysfs_physical_cores();
   if (sysfs_cores > 0) {
     if (is_wsl2_hypervisor() && sysfs_cores * 2 == hw_threads) {
@@ -130,10 +145,60 @@ inline int compute_os_physical_cores() {
   return std::max(1, hw_threads / 2);
 }
 
+inline int detect_affinity_physical_cores() {
+  const int total_os_logical = compute_os_logical_cpus();
+  const int total_os_phys = compute_os_physical_cores();
+#ifdef __linux__
+  cpu_set_t mask;
+  CPU_ZERO(&mask);
+  if (sched_getaffinity(0, sizeof(mask), &mask) != 0) {
+    return total_os_phys;
+  }
+  const int active_logical = CPU_COUNT(&mask);
+  if (active_logical <= 0 || active_logical >= total_os_logical) {
+    return total_os_phys;
+  }
+
+  const int sysfs_cores = detect_sysfs_physical_cores();
+  if (is_wsl2_hypervisor() && sysfs_cores * 2 == total_os_logical) {
+    const int hybrid_cores = infer_intel_hybrid_cores_wsl(total_os_logical);
+    if (hybrid_cores > 0) {
+      return std::clamp((hybrid_cores * active_logical) / total_os_logical, 1, active_logical);
+    }
+  }
+
+  std::set<std::pair<int, int>> unique_cores;
+  for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+    if (!CPU_ISSET(cpu, &mask)) {
+      continue;
+    }
+    char pkg_path[96];
+    char core_path[96];
+    std::snprintf(pkg_path, sizeof(pkg_path),
+                  "/sys/devices/system/cpu/cpu%d/topology/physical_package_id", cpu);
+    std::snprintf(core_path, sizeof(core_path),
+                  "/sys/devices/system/cpu/cpu%d/topology/core_id", cpu);
+    std::ifstream f_pkg(pkg_path);
+    std::ifstream f_core(core_path);
+    int pkg_id = 0;
+    int core_id = 0;
+    if (f_pkg.is_open() && f_core.is_open() && (f_pkg >> pkg_id) && (f_core >> core_id)) {
+      unique_cores.emplace(pkg_id, core_id);
+    }
+  }
+  if (!unique_cores.empty()) {
+    return std::clamp(static_cast<int>(unique_cores.size()), 1, active_logical);
+  }
+  return std::clamp((total_os_phys * active_logical) / total_os_logical, 1, active_logical);
+#else
+  return total_os_phys;
+#endif
+}
+
 inline int detect_physical_cores(int omp_max) {
-  static const int cached_os_cores = compute_os_physical_cores();
+  const int aff_cores = detect_affinity_physical_cores();
   const int upper = std::max(1, omp_max);
-  return std::clamp(cached_os_cores, 1, upper);
+  return std::clamp(aff_cores, 1, upper);
 }
 
 }  // namespace hipatia_detail

@@ -12,6 +12,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Sanitize")
 endif()
 
 find_package(OpenMP REQUIRED)
+find_package(MPI REQUIRED COMPONENTS CXX)
 
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
@@ -38,9 +39,15 @@ else()
 endif()
 
 add_library(hipatia_cpp SHARED
+  src/mpi/hipatia_mpi.cpp
   src/view/hipatia_view.cpp
   src/rad/hipatia_rad.cpp
   src/thermal/hipatia_thermal.cpp
+)
+
+target_compile_definitions(hipatia_cpp PRIVATE
+  OMPI_SKIP_MPICXX=1
+  MPICH_SKIP_MPICXX=1
 )
 
 target_include_directories(hipatia_cpp PUBLIC
@@ -50,12 +57,14 @@ target_include_directories(hipatia_cpp PUBLIC
 target_include_directories(hipatia_cpp SYSTEM PRIVATE
   ${OPENBLAS_INCLUDE_DIRS}
   ${LAPACKE_INCLUDE_DIRS}
+  ${MPI_CXX_INCLUDE_DIRS}
 )
 
 target_link_libraries(hipatia_cpp PRIVATE
   ${LAPACKE_LINK_LIBRARIES}
   ${OPENBLAS_LINK_LIBRARIES}
   OpenMP::OpenMP_CXX
+  MPI::MPI_CXX
 )
 
 add_executable(test_view_sanitize

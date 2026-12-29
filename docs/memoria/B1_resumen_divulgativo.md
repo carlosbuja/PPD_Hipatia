@@ -1,16 +1,16 @@
-# Guía Divulgativa del Bloque 1 — ¿Cómo aceleramos el simulador urbano Hipatia pasando de Python a C++17?
+# Guía Divulgativa Integral (Bloques 0 a 5) — Reto Hipatia: de Python a Supercomputación Híbrida
 
 > [!NOTE]
-> **¿Para quién es este documento?**
-> Esta guía explica de forma **intuitiva, visual y sin jerga innecesaria** qué hace el simulador **Hipatia** y cómo hemos conseguido que calcule un año entero de física urbana entre **2 y 24 veces más rápido** usando **un solo hilo de procesador**, manteniendo una precisión matemática prácticamente idéntica al original. Todos los tiempos y cifras que leerás aquí son **mediciones reales** obtenidas en nuestras máquinas de trabajo.
+> **¿Para quién es este documento y cómo se usa?**
+> Esta guía conserva la ruta histórica `B1_resumen_divulgativo.md` para no romper enlaces existentes, pero reúne **todo el proyecto de principio a fin (Bloques 0, 1, 2, 3, 4 y 5)** en un lenguaje **claro, visual y sin jerga innecesaria**. Está pensada para servir como base directa para **transcripción, resumen y preparación de la defensa oral**, separando siempre con honestidad qué está **ya medido y certificado** y qué queda **pendiente de medir en el laboratorio**.
 
 ---
 
-## 1. ¿Qué hace exactamente Hipatia?
+## 1. ¿Qué hace exactamente Hipatia y cuáles son las dos vías del simulador?
 
-Imagina que quieres saber cuánta luz solar recibe cada fachada de un barrio, cuánta sombra proyectan unos edificios sobre otros y a qué temperatura se ponen las paredes (tanto por fuera en la calle como por dentro de las viviendas) **hora a hora durante todo un año** (**8.760 horas**, desde el 1 de enero hasta el 31 de diciembre).
+Imagina que quieres saber cuánta luz solar recibe cada fachada de un barrio, cuánta sombra proyectan unos edificios sobre otros y a qué temperatura se ponen las paredes (tanto por fuera en la calle como por dentro de las viviendas) **hora a hora durante todo un año** (**8.760 horas**, del 1 de enero al 31 de diciembre).
 
-Eso es **Hipatia**: un simulador físico urbano dividido en **tres módulos** que trabajan organizados en **dos vías independientes** (como dos trenes que pueden circular a la vez por raíles separados):
+Eso es **Hipatia**: un simulador físico urbano dividido en **tres módulos** organizados en **dos vías independientes** (como dos trenes que pueden circular por raíles separados):
 
 ```mermaid
 flowchart LR
@@ -22,111 +22,193 @@ flowchart LR
     end
 ```
 
-1. **Vía 1 (`View` $\rightarrow$ `Rad`):** Primero estudia la geometría del barrio para saber qué partes del cielo y qué edificios vecinos ve cada trozo de pared (`Hipatia View`). Con ese mapa visual, calcula cuánta energía solar llega y rebota en cada hora del año (`Hipatia Rad`).
-2. **Vía 2 (`Thermal`):** Calcula de forma independiente el equilibrio de calor de los muros y suelos a lo largo de **8.761 estados horarios** (el punto de partida inicial `0` más las `8.760` horas del año), teniendo en cuenta el aire exterior, la calefacción/aire interior, el calor infrarrojo que se irradian unos muros a otros y el calor que queda acumulado dentro del grosor de las paredes.
+1. **Vía 1 (`View` $\rightarrow$ `Rad`):** Primero estudia la geometría del barrio para averiguar qué partes del cielo y qué edificios vecinos ve cada trozo de pared (`Hipatia View`). Con ese mapa visual, calcula cuánta energía solar llega y rebota en cada hora del año (`Hipatia Rad`).
+2. **Vía 2 (`Thermal`):** Calcula de forma independiente el equilibrio de calor de los muros y suelos a lo largo de **8.761 estados horarios** (el estado inicial `0` más las `8.760` horas del año), teniendo en cuenta el aire exterior, el interior de los edificios, la radiación infrarroja entre fachadas y el calor acumulado dentro del espesor de las paredes.
+
+Además, el simulador debe funcionar **sin recompilar** cuando el barrio crece desde pequeño hasta gigante:
+
+| Tamaño de barrio | Paneles urbanos ($N$) | Gajos de cielo ($P$) | Cruces `View` ($N \times P$) | Muros térmicos ($N_{\text{th}}$) | Horas ($T$) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`base`** *(defecto)* | 1.416 | 2.282 | 3,23 millones | 61 | 8.760 |
+| **`medium`** | 2.832 | 4.652 | 13,17 millones | 305 | 8.760 |
+| **`large`** | 5.664 | 9.362 | 53,03 millones | 1.220 | 8.760 |
+| **`xlarge`** | 11.328 | 21.242 | 240,63 millones | 3.050 | 8.760 |
 
 ---
 
-## 2. ¿Por qué Python iba lento y cuál es el truco del Bloque 1 (C++17 en 1 solo hilo)?
+## 2. Bloque 0 — Reglas del juego, hardware real y las 4 garantías de que todo está bien
 
-El simulador original estaba escrito en **Python** (apoyado en librerías como NumPy y SciPy). Python es fantástico para diseñar prototipos científicos legibles, pero cuando hay que repetir millones de comprobaciones geométricas o dar decenas de miles de pasos horarios seguidos, funciona como un **director de obra que tiene que traducir cada orden frase por frase y rellenar formularios nuevos en papel borrador miles de veces por segundo**.
+### 2.1 Frontera legal: ¿qué se puede tocar y qué está prohibido?
+El corrector oficial mide únicamente lo que ocurre dentro de la función `execute_models(inputs)` (`practice/student/execution.py`). Por contrato:
+- **Zona modificable:** `practice/student/` y nuestras carpetas nuevas (`cpp/`, `benchmarks/`, `docs/`, `.agents/`).
+- **Zona intocable:** `modules/` (referencia Python oficial), `practice/infrastructure/`, `practice/run_practice.py` y `data/` (los ficheros de datos superan `600 MB`, por lo que están excluidos de Git). Está terminantemente prohibido leer ficheros de respuestas esperadas (`data/references/` o `expected/`) ni grabar números fijos de tamaño (`1416`, `2282`, `61`, `8760`...) en C++.
 
-Antes de poner a trabajar a 16 o 64 hilos de procesador a la vez (algo que haremos en los Bloques 2, 3 y 4), el **Bloque 1** resuelve primero lo más importante: **conseguir que 1 solo trabajador (1 único hilo en C++17) haga la tarea sin ningún movimiento inútil**. Para lograrlo aplicamos cuatro ideas muy sencillas:
+### 2.2 Los dos entornos de trabajo: `PC-Casa` vs `Clúster del Laboratorio`
 
-- **Estantería continua (Memoria plana 1D `row-major`):** En lugar de guardar los datos de cada pared o triángulo repartidos en cientos de cajitas sueltas por la memoria (obligando al procesador a "saltar" buscándolas), colocamos todos los números **uno detrás de otro en una única fila continua**. Así, el procesador lee de corrido a máxima velocidad aprovechando su memoria ultrarrápida (caché).
-- **Agenda sin páginas en blanco (Formato compacto `CSR`):** En un barrio, una pared solo ve a unas pocas paredes cercanas, no a las del otro extremo del distrito. En vez de guardar tablas gigantes rellenas con un `90 %` de ceros inútiles, guardamos **únicamente la lista exacta de vecinos que realmente interactúan** (*Compressed Sparse Row*).
-- **Cuaderno compartido sin fotocopias (Puente *zero-copy* con `ctypes`):** Python sigue siendo el encargado de cargar los datos y entregar los resultados al corrector oficial, mientras C++17 hace los cálculos pesados. En lugar de "fotocopiar" cientos de megabytes de Python a C++ y vuelta, Python deja el cuaderno abierto sobre la mesa y **C++ escribe directamente en esas mismas páginas** en apenas `0,2` a `11` milisegundos (en `View` tarda `51 ms` solo porque el corrector oficial exige al final una lista especial con etiquetas de texto Python).
-- **Un único motor para cualquier tamaño de barrio:** No hay ningún número fijo grabado en el código C++. La misma librería compilada (`libhipatia_cpp.so`) sirve igual para un barrio pequeño (`base`), mediano (`medium`), grande (`large`) o gigante (`xlarge`) sin volver a compilar.
+| Máquina | Procesador real | Núcleos físicos / Hilos lógicos | Memoria RAM | Tarjeta gráfica | Uso en el proyecto |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **`PC-Lab` (4 PCs idénticos en red bajo WSL2)** | Intel Core i5-14400F (`6P` con HT + `4E` sin HT) | **`10` físicos / `16` lógicos** por PC (**`40` / `64` en total**) | `15,54 GiB` | **4× NVIDIA RTX 3050** (8 GB) | **Mediciones oficiales** (incluye `xlarge`, MPI multinodo y GPU). |
+| **`PC-Casa` (desarrollo bajo WSL2)** | AMD Ryzen 5 3600 (homogéneo con SMT) | **`6` físicos / `12` lógicos** | `7,72 GiB` | NVIDIA RTX 2060 | Programación, depuración y pruebas funcionales (`base..large`, y `Thermal xlarge`). |
 
----
+### 2.3 ¿Cómo sabemos que nuestro C++ calcula exactamente la misma física sin leer cada línea de C?
+No hace falta ser experto en C para estar seguro de que el modelo matemático es correcto. El proyecto se apoya en **4 redes de seguridad automáticas e independientes**:
 
-## 3. Hito 1.1 — `Hipatia View`: ¿Quién ve a quién en el barrio?
-
-### ¿Qué problema resuelve?
-El barrio del caso `base` divide sus `62` fachadas y suelos en **`1.416` celdas** (pequeños paneles) y divide la bóveda celeste y el suelo en **`2.282` direcciones** (como los gajos de una cúpula). El objetivo es averiguar, para las **`3.231.312` combinaciones** posibles (`1.416 × 2.282`), qué ve cada panel al mirar en cada dirección: ¿ve el cielo abierto (`sky`), el horizonte/suelo (`sink`) o choca contra la pared de otro edificio?
-
-### ¿Cómo lo aceleramos?
-Lanzar rayos láser 3D desde todas las celdas contra todos los triángulos del barrio a lo bruto sería lentísimo. Igual que cuando miras por tu ventana descartas al instante los edificios que están a tu espalda, el algoritmo aplica **7 filtros geométricos ultrarrápidos** antes de lanzar un solo rayo:
-- En el caso `base`, de **`2.005.056` parejas** posibles de celdas (`1.416 × 1.416`), esos filtros descartan de golpe más del `97 %` (muros adosados ocultos, la propia fachada, paredes que se dan la espalda o edificios demasiado lejanos), dejando solo **`42.937` parejas reales** que comprobar con rayos 3D.
-- En C++17 organizamos esas parejas con clasificación directa (como repartir cartas en casilleros numerados en una sola pasada, sin reordenar listas gigantes), eliminamos huecos vacíos en los triángulos y calculamos los factores de vista de cielo y edificios en **una única lectura continua** de memoria.
-
-### Resultado medido (PC-Casa)
-- **Tiempo total:** bajó de **`2,09 s`** (`2,0906 s`) en Python a **`0,19 s`** (`0,1895 s`) en C++17 (**`11,04×` más rápido**).
-- **Cálculo puro en C++17:** solo **`0,14 s`** (`0,1418 s`, **`14,74×` más rápido** que Python).
-- **Exactitud:** de las **`3.231.312` relaciones de visibilidad**, C++17 acertó las **`3.231.312` con `0` discrepancias**.
+1. **Los `19/19 checks` del corrector oficial (`practice/run_practice.py`):**
+   - `3` pruebas en `View` (visibilidad, transmisividades y factores de vista).
+   - `6` pruebas en `Rad` (radiación directa, difusa, reflejada, global, métricas de sombra y balance energético anual del barrio).
+   - `10` pruebas en `Thermal` (temperaturas, flujos de calor, radiosidad, convergencia exacta y número de iteraciones en cada hora).
+2. **El panel automático [`check_control.sh`](../../check_control.sh) (8 controles):** Vigila en un solo comando que no se tocó ningún fichero del profesor, que no hay trampas ni tamaños literales, que compila sin un solo aviso (`-Wall -Wextra -Werror`), que la memoria está limpia, que OpenMP (B2) y MPI (B3) funcionan de verdad, que se pasan los `19/19` y que el repositorio Git no contiene ficheros pesados.
+3. **Paridad bit-a-bit (`0,0` de diferencia):** Comparamos la salida secuencial de `1` hilo con la de varios hilos OpenMP (`1T vs 16T` y `16T_A == 16T_B`) y con la de varios procesos MPI (`1` proceso vs `3` rangos MPI). Si dos ejecuciones paralelas dieran distinto, habría una carrera de datos o un fallo de reparto.
+4. **Detectores automáticos de memoria (`ASAN`, `UBSAN`, `LSAN`):** Tres programas de prueba (`test_view_sanitize`, `test_rad_sanitize`, `test_thermal_sanitize`) vigilan accesos fuera de límites, punteros colgantes y fugas de memoria.
 
 ---
 
-## 4. Hito 1.2 — `Hipatia Rad`: Cómo viaja y rebota la luz del sol
+## 3. Bloque 1 — Pasar de Python a C++17 en 1 solo hilo (sin paralelismo aún)
 
-### ¿Qué problema resuelve?
-Con el mapa de visibilidad listo, `Hipatia Rad` simula las `8.760` horas del año sumando tres fuentes de luz sobre cada fachada:
-1. **Luz directa (`beam`):** el rayo directo del sol cuando no lo tapa ningún edificio.
-2. **Luz difusa del cielo (`diffuse`):** la claridad de la bóveda celeste, probada en dos modos: cielo uniforme (**isótropo**) y cielo realista (**anisótropo de Perez**, donde la zona cercana al sol y al horizonte brilla más).
-3. **Luz reflejada (`reflected`):** la luz que choca en una fachada clara o en el suelo y **rebota** iluminando las fachadas de enfrente.
+Antes de poner a muchos trabajadores a la vez, el Bloque 1 hace que **1 solo trabajador** (1 hilo de C++17) sea ultrarrápido y no dé pasos en balde. Python es cómodo para investigar, pero al repetir millones de operaciones actúa como un director que tiene que traducir cada orden frase a frase y rellenar formularios nuevos constantemente.
 
-### ¿Cómo lo aceleramos?
-- **Resolver el mapa de rebotes (`LU`) una sola vez al año:** Como los edificios no se mueven de sitio entre enero y diciembre, la geometría de cómo rebota la luz entre paredes es siempre la misma. En C++17 preparamos la "llave maestra" matemática de esa red de rebotes (**descomposición LU**) **una única vez** al empezar el año (tarda apenas **`0,036 s`** en `base`) y la reutilizamos para resolver todo el año.
-- **Saltarse las horas de noche:** De las `8.760` horas de un año, durante **`4.631` horas es de noche** o el sol aún no levanta lo suficiente (cero luz solar). En lugar de multiplicar matrices llenas de ceros nocturnos o parches que miran bajo tierra, C++17 filtra y calcula **únicamente las `4.129` horas diurnas activas**, ahorrando más de la mitad del trabajo pesado.
-- **Resumen anual en una sola pasada:** Las sumas mensuales, anuales y el balance de energía de todo el barrio se calculan de una sola vez mientras los datos aún están "calientes" en la caché del procesador.
+### 3.1 Las cuatro ideas clave del Bloque 1
+- **Estantería continua (Memoria plana 1D):** Todos los números se guardan seguidos en una sola fila continua (`row-major`), para que el procesador lea de corrido aprovechando su caché.
+- **Agenda sin páginas en blanco (Formato compacto `CSR`):** Un muro solo ve a unas pocas fachadas cercanas; en lugar de guardar tablas gigantes llenas de ceros, guardamos únicamente los vecinos reales.
+- **Cuaderno compartido sin fotocopias (`ctypes` *zero-copy*):** Python carga los datos y entrega los resultados al corrector, pero C++ escribe directamente en las mismas páginas de memoria sin fotocopiar cientos de megabytes.
+- **Un único motor para cualquier tamaño:** La misma librería `libhipatia_cpp.so` sirve para `base`, `medium`, `large` y `xlarge`.
 
-### Resultado medido (PC-Lab)
-- **Modo cielo uniforme (`isotropic`):** pasó de **`1,58 s`** (`1,5837 s`) a **`0,88 s`** (`0,8793 s`) $\rightarrow$ **`1,80×` más rápido**.
-- **Modo cielo realista (`anisotropic` de Perez):** pasó de **`4,10 s`** (`4,1011 s`) a **`1,41 s`** (`1,4076 s`) $\rightarrow$ **`2,91×` más rápido** (la etapa difusa de Perez por sí sola se aceleró **`4,84×`**, bajando de `2,53 s` a `0,52 s`).
-- **Exactitud energética:** sobre un balance anual del barrio de ~`38.008 MWh`, la diferencia respecto a Python es menor de **`0,005 MWh`** (diez veces mejor que el margen permitido de `0,05 MWh`).
+### 3.2 Qué cambió en cada módulo
+- **`Hipatia View` (¿quién ve a quién?):** En `base`, de `2.005.056` parejas de celdas, 7 filtros geométricos rápidos descartan más del `97 %` y dejan solo `42.937` parejas para lanzar rayos 3D. En C++17 se ordenan por casilleros en una sola pasada y se calculan factores de vista y pesos de cielo de un tirón. **Exactitud:** `0` discrepancias en `3.231.312` relaciones de visibilidad.
+- **`Hipatia Rad` (luz solar y rebotes):**
+  - **Factorización `LU` una sola vez al año:** Como los edificios no se mueven, la matriz de cómo rebota la luz entre fachadas es fija de enero a diciembre. Se prepara su «llave maestra» (`LU`) **una sola vez** (`0,0364 s` en `base`) y se aplica a todo el año.
+  - **Saltarse las noches:** De las `8.760` horas del año, durante **`4.631` horas es de noche** o el sol está demasiado bajo. C++17 procesa únicamente las **`4.129` horas diurnas activas**.
+  - **Exactitud:** Diferencia anual `< 0,005 MWh` sobre ~`38.008 MWh` (diez veces mejor que la tolerancia oficial de `0,05 MWh`).
+- **`Hipatia Thermal` (calor y «memoria térmica» de los muros):**
+  - Un muro grueso sigue caliente por la noche por el sol de la tarde. Por esa **memoria histórica de hasta 100 horas** (19 términos activos), **es imposible calcular las 16:00 sin terminar antes las 15:00**. Hay que avanzar paso a paso por las `8.761` horas (`~29.190` iteraciones anuales).
+  - Como cada error pequeño se arrastraría mes tras mes, el corrector exige una precisión de **una cienmillonésima (`1e-8`)**. Por eso usamos obligatoriamente **`double` de 64 bits (FP64)** y respetamos el orden exacto de sumas y restas: logramos errores de ~`5e-12` (**dos mil veces mejor** que lo exigido) y **`0` diferencias** en el número de iteraciones.
+  - Para acelerar, separamos los patios independientes (búsqueda `BFS`) e invertimos su red infrarroja una sola vez (`0,16 ms` en `base`), leemos la historia térmica en una sola pasada y reutilizamos siempre los mismos vectores en memoria.
 
----
+### 3.3 Tabla real de resultados del Bloque 1 (1 solo hilo CPU)
 
-## 5. Hito 1.3 — `Hipatia Thermal`: El calor y la "memoria térmica" de las paredes
-
-### ¿Por qué las paredes tienen "memoria térmica" y no podemos desordenar las horas?
-Si tocas un muro grueso de ladrillo a las 10 de la noche en verano, sigue caliente por el sol que recibió a las 5 de la tarde. En física de edificios, eso significa que la temperatura de una pared en una hora concreta **depende de las temperaturas y flujos de calor de las horas anteriores** (una ventana histórica de hasta 100 horas, con 19 términos activos).
-
-Por culpa de esa "memoria", **es imposible calcular las 16:00 sin haber terminado antes las 15:00, ni calcular julio antes que junio**: hay que avanzar estrictamente paso a paso a través de los **`8.761` estados horarios**. Además, dentro de cada hora, las fachadas se intercambian calor infrarrojo mutuo hasta alcanzar el equilibrio (unas `3,3` rondas de ajuste por hora: **`29.190` iteraciones al año**).
-
-### ¿Por qué aquí hace falta una precisión decimal extrema (`double` de 64 bits)?
-En radiación solar bastaba con acertar a la diezmilésima (`0,0001 W/m²`). En cambio, en `Thermal`, como cada hora se apoya en el resultado de las horas previas y decide cuándo parar de iterar con un margen del `0,05 %`, un redondeo minúsculo podría cambiar el número de iteraciones o ir acumulándose mes tras mes. Por eso el corrector exige errores menores que **una cienmillonésima** (**`0,00000001`**, es decir, `1e-8`). Para lograrlo usamos números decimales de doble precisión (**`double` de 64 bits**) en todos los cálculos y respetamos el mismo orden exacto de sumas y restas: nuestro código C++17 clava las temperaturas y flujos con un error máximo de **`0,000000000005`** (~`5e-12`, **dos mil veces más preciso** de lo exigido) y con **`0` diferencias** en el número de iteraciones en las `8.761` horas.
-
-### ¿Cómo lo aceleramos hasta 24 veces?
-1. **Separar patios/bloques independientes e invertir su red infrarroja una sola vez:** En el caso `base` (`61` muros térmicos), de `3.721` cruces posibles solo `294` se ven entre sí. Nuestro C++17 detecta automáticamente los grupos o patios independientes (mediante búsqueda en grafos `BFS`) y calcula la solución inversa de cada grupo **una sola vez antes de empezar el año** en apenas **`0,16 milisegundos`**.
-2. **Leer la memoria térmica en un solo barrido:** Donde Python hacía 6 pasadas separadas (`einsum`) cada hora para recordar el calor pasado (`52.566` llamadas al año), C++17 lee el historial **una sola vez por hora**.
-3. **Precalcular propiedades fijas del muro y cero papeleo temporal:** Las constantes de conducción de cada pared se preparan antes del bucle anual y se reutilizan siempre los mismos vectores en memoria (`0` reservas ni borrados durante las `8.761` horas).
-
-### Resultado medido (PC-Casa)
-- **Caso `base` (`61` celdas térmicas):** bajó de **`2,36 s`** (`2,3627 s` / `2,3631 s`) en Python a solo **`~0,10 s`** (`0,1074 s` isótropo / `0,0969 s` anisótropo) $\rightarrow$ **entre `22,00×` y `24,39×` más rápido** en un solo hilo.
-- **Escalado hasta barrios 50 veces mayores (`xlarge`, `3.050` celdas térmicas):** completa todo el año (`29.190` iteraciones sobre `3.050` celdas) en **`5,71–6,11 s`** (`12,84–13,59 s` en Python).
-
----
-
-## 6. Resumen Comparativo del Bloque 1, ¿qué son los `19/19 checks` y qué sigue ahora?
-
-### Tabla resumen de resultados reales (1 solo hilo CPU)
-
-| Módulo y Escala | Máquina de Medida | Python Original | C++17 Total (`1` hilo) | Cálculo Puro C++ (`T_PROC`) | Puente Python$\leftrightarrow$C++ (`T_pack`) | Mejora Total ($G_{\text{lang}}$) | Validación Oficial |
+| Módulo y Escala | Máquina | Python Original | C++17 Total (`1T`) | C++ Puro (`T_PROC`) | Puente (`T_pack`) | Mejora Total ($G_{\text{lang}}$) | Validación |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`View`** (`base`: 1.416 celdas × 2.282 parches) | PC-Casa | `2,0906 s` | **`0,1895 s`** | `0,1418 s` | `0,0507 s` | **`11,04×`** (`14,74×` puro) | **19/19 OK** |
-| **`View`** (`medium`: 2.832 celdas × 4.652 parches) | PC-Casa | `6,7375 s` | **`0,6976 s`** | `0,5327 s` | `0,1565 s` | **`9,66×`** (`12,65×` puro) | **19/19 OK** |
-| **`Rad` Isótropo** (`base`: 1.416 celdas × 8.760 h) | PC-Lab | `1,5837 s` | **`0,8793 s`** | `0,8725 s` | `0,0056 s` | **`1,80×`** (`1,82×` puro) | **19/19 OK** |
-| **`Rad` Perez Anisótropo** (`base`: 1.416 × 8.760 h) | PC-Lab | `4,1011 s` | **`1,4076 s`** | `1,4013 s` | `0,0059 s` | **`2,91×`** (`2,93×` puro) | **19/19 OK** |
-| **`Rad` Perez Anisótropo** (`medium`: 2.832 × 8.760 h) | PC-Lab | `14,1049 s` | **`4,8463 s`** | `4,8327 s` | `0,0116 s` | **`2,91×`** (`2,92×` puro) | **19/19 OK** |
-| **`Thermal` Isótropo** (`base`: 61 muros × 8.761 h) | PC-Casa | `2,3627 s` | **`0,1074 s`** | `0,1055 s` | `0,0002 s` | **`22,00×`** (`22,39×` puro) | **19/19 OK** |
-| **`Thermal` Anisótropo** (`base`: 61 muros × 8.761 h) | PC-Casa | `2,3631 s` | **`0,0969 s`** | `0,0956 s` | `0,0002 s` | **`24,39×`** (`24,71×` puro) | **19/19 OK** |
-| **`Thermal`** (`medium`: 305 muros × 8.761 h, `iso`/`aniso`) | PC-Casa | `3,30–3,34 s` | **`0,50–0,54 s`** | `0,49–0,54 s` | `0,0002 s` | **`6,06–6,67×`** | **19/19 OK** |
-| **`Thermal`** (`large`: 1.220 muros × 8.761 h, `iso`/`aniso`) | PC-Casa | `6,52–6,55 s` | **`2,11–2,19 s`** | `2,09–2,17 s` | `0,0003–0,0006 s` | **`2,97–3,11×`** | **19/19 OK** |
-| **`Thermal`** (`xlarge`: 3.050 muros × 8.761 h, `iso`/`aniso`) | PC-Casa | `12,84–13,59 s` | **`5,71–6,11 s`** | `5,64–5,71 s` | `0,0020–0,0027 s` | **`2,22–2,25×`** | **10/10 Thermal OK** |
+| **`View`** (`base`: 1.416 × 2.282) | PC-Casa | `2,0906 s` | **`0,1895 s`** | `0,1418 s` | `0,0507 s` | **`11,04×`** (`14,74×` puro) | **19/19 OK** |
+| **`View`** (`medium`: 2.832 × 4.652) | PC-Casa | `6,7375 s` | **`0,6976 s`** | `0,5327 s` | `0,1565 s` | **`9,66×`** (`12,65×` puro) | **19/19 OK** |
+| **`Rad` Isótropo** (`base`: 1.416 × 8.760 h) | PC-Lab | `1,5837 s` | **`0,8793 s`** | `0,8725 s` | `0,0056 s` | **`1,80×`** (`1,82×` puro) | **19/19 OK** |
+| **`Rad` Perez Anisótropo** (`base`) | PC-Lab | `4,1011 s` | **`1,4076 s`** | `1,4013 s` | `0,0059 s` | **`2,91×`** (`2,93×` puro) | **19/19 OK** |
+| **`Rad` Perez Anisótropo** (`medium`) | PC-Lab | `14,1049 s` | **`4,8463 s`** | `4,8327 s` | `0,0116 s` | **`2,91×`** (`2,92×` puro) | **19/19 OK** |
+| **`Thermal` Isótropo** (`base`: 61 muros) | PC-Casa | `2,3627 s` | **`0,1074 s`** | `0,1055 s` | `0,0002 s` | **`22,00×`** (`22,39×` puro) | **19/19 OK** |
+| **`Thermal` Anisótropo** (`base`: 61 muros) | PC-Casa | `2,3631 s` | **`0,0969 s`** | `0,0956 s` | `0,0002 s` | **`24,39×`** (`24,71×` puro) | **19/19 OK** |
+| **`Thermal`** (`medium`: 305 muros, `iso`/`aniso`) | PC-Casa | `3,30–3,34 s` | **`0,50–0,54 s`** | `0,49–0,54 s` | `0,0002 s` | **`6,06–6,67×`** | **19/19 OK** |
+| **`Thermal`** (`large`: 1.220 muros, `iso`/`aniso`) | PC-Casa | `6,52–6,55 s` | **`2,11–2,19 s`** | `2,09–2,17 s` | `0,0003–0,0006 s` | **`2,97–3,11×`** | **19/19 OK** |
+| **`Thermal`** (`xlarge`: 3.050 muros, `iso`/`aniso`) | PC-Casa | `12,84–13,59 s` | **`5,71–6,11 s`** | `5,64–5,71 s` | `0,0020–0,0027 s` | **`2,22–2,25×`** | **10/10 Thermal OK** |
 
-*(Nota: En PC-Casa bajo WSL2 con `7,7 GiB` de memoria RAM, los tres módulos juntos superan el examen completo `19/19 OK` en `base`, `medium` y `large`, y `Thermal` supera además directamente sus `10/10` pruebas oficiales en el tamaño gigante `xlarge` de `3.050` muros).*
+*(Estado del Bloque 1: **100 % completado, validado y certificado**).*
 
-### ¿Qué significa haber superado los `19/19 checks` oficiales (y los detectores `ASAN`)?
-El simulador cuenta con un **inspector automático oficial** (`practice/run_practice.py`) que somete los resultados a **19 exámenes independientes**:
-- **3 pruebas en `View`** (etiquetas de visibilidad, transmisividades y matriz de factores de vista).
-- **6 pruebas en `Rad`** (radiación global y por componentes, métricas de sombreamiento, suma horaria y conservación de la energía anual del distrito).
-- **10 pruebas en `Thermal`** (temperaturas interiores y exteriores, flujos de calor conductivos y radiativos, radiosidad infrarroja, convergencia exacta hora a hora y número de iteraciones).
+---
 
-Superar **`19/19 [OK]`** con **`0` valores inválidos (`NaN`/`Inf`)** y **`0` fugas o errores de memoria** (auditado con herramientas detectoras de fallos `AddressSanitizer` y `UndefinedBehaviorSanitizer`) certifica que nuestro motor C++17 es **científicamente idéntico al modelo físico original**, sin trucos ni atajos que sacrifiquen precisión.
+## 4. Bloque 2 — OpenMP en CPU: todos los núcleos de un mismo ordenador trabajando en equipo
 
-### ¿Qué viene ahora en el Bloque 2? (Trabajar en equipo con varios núcleos de CPU — OpenMP)
-Hasta aquí todo el trabajo lo ha hecho **un único hilo de CPU**. Ahora que ese trabajador individual es rapidísimo y tiene los datos ordenados en memoria plana, en el **Bloque 2** pondremos a **todos los núcleos del procesador a trabajar en equipo mediante OpenMP**:
-- En **`Hipatia View`**, repartiremos las celdas del barrio entre varios núcleos de forma **dinámica** (para que los núcleos rápidos o con fachadas despejadas ayuden inmediatamente a los que tienen calles estrechas llenas de obstáculos).
-- En **`Hipatia Rad`**, varios núcleos calcularán en paralelo las horas diurnas del modelo de Perez y la resolución matricial de rebotes.
-- En **`Hipatia Thermal`**, como las horas no se pueden desordenar, aplicaremos **trabajo en equipo inteligente según el tamaño del barrio**: en el barrio pequeño (`base`, que ya tarda solo `0,10 s`), reunir a muchos núcleos `29.190` veces al año haría perder más tiempo "en reuniones de coordinación" que calculando; en cambio, cuando el barrio crece a cientos o miles de paredes (`medium`, `large` y `xlarge`, de `0,50 s` a `6,11 s`), repartir las paredes entre varios núcleos permitirá recortar drásticamente el tiempo total.
+Con un solo hilo ya afinado, el Bloque 2 reparte el trabajo entre **todos los núcleos de una misma máquina** usando memoria compartida (`OpenMP`). Todos los resultados oficiales siguientes se midieron en **`PC-Lab` (`Intel Core i5-14400F`, `15,54 GiB` RAM)** pasando **`check_control.sh --full` (`7 OK | 0 FALLOS`, `19/19 [OK]` hasta `xlarge`)**.
+
+### 4.1 La trampa del procesador híbrido (`6P + 4E`) bajo WSL2
+El procesador del laboratorio tiene **`6` núcleos rápidos (P-cores)** con *Hyper-Threading* (`12` hilos) y **`4` núcleos eficientes (E-cores)** sin *Hyper-Threading* (`4` hilos): en realidad son **`10` núcleos físicos y `16` hilos lógicos**. Sin embargo, el virtualizador Hyper-V de Windows/WSL2 esconde esa diferencia y hace creer al sistema que hay **`8` núcleos × `2` hilos**. Si usáramos esa cifra falsa, desperdiciaríamos 2 núcleos físicos. Por eso creamos `detect_physical_cores()` en [`omp_utils.h`](../../cpp/src/common/omp_utils.h), que lee `sysfs` en máquinas normales y reconstruye los **`10` núcleos físicos reales** en el `i5-14400F` bajo WSL2.
+
+### 4.2 Qué descubrimos en cada módulo (números oficiales `PC-Lab`)
+- **`Hipatia View` — Reparto dinámico contra la desigualdad:**
+  - En el barrio hay mucha desigualdad (coeficiente de **Gini `0,5041`** en `base` y **`0,5024`** en `medium`): el `17,9 %` de los paneles no tiene ningún edificio delante (`0` candidatos), la mediana es `32` (`base`) / `62` (`medium`) y el `1 %` más complejo llega a `138` / `273` (máximo `319`).
+  - Con reparto fijo (`static`), los núcleos que acaban pronto esperan ociosos a los que tienen calles estrechas o cayeron en E-cores: en `medium 16T` se queda en **`5,14×`**. Con **`schedule(dynamic, 16)`**, los P-cores rápidos cogen más lotes y **`ray_tracing` salta a `9,58×`** (`9,62×` en `xlarge`).
+  - **Cuello de botella real descubierto (`T_pack`):** En `View xlarge 16T`, el cálculo puro C++ acelera **`4,79×`** (`4,4642 s` $\rightarrow$ `0,9311 s`), pero construir las listas Python que exige el corrector (`1,0398 s`, **`52,8 %`** del tiempo total) frena la mejora total a **`2,89×`**.
+- **`Hipatia Rad` — Evitar la «pelea de hilos» y el techo de memoria RAM:**
+  - Si dejamos que la librería matemática `OpenBLAS` abra sus propios hilos a la vez que `OpenMP`, ambos se estorban (sobresuscripción). Por eso bloqueamos `OPENBLAS_NUM_THREADS=1` (`openblas_set_num_threads(1)`) salvo en la factorización `LU` aislada.
+  - Como el puente *zero-copy* con `View` apenas tarda `< 0,3 %`, el speedup total es casi igual al puro. En `xlarge`, **`12T`** logra **`4,25×`** en cielo isótropo (`50,16 s` $\rightarrow$ `11,80 s`) y **`4,06×`** en Perez anisótropo (`81,23 s` $\rightarrow$ `20,01 s`). A partir de ahí, la memoria RAM DDR4 llega a su techo de lectura/escritura y `16T` baja ligeramente (`3,91×` / `3,71×`).
+- **`Hipatia Thermal` — La regla de las reuniones (`~29.190` barreras al año):**
+  - Como las horas siguen un orden fijo, solo podemos repartir **los muros entre núcleos**, abriendo un único equipo de trabajo anual (`1` barrera por iteración gracias a los patios independientes `BFS`).
+  - En **`base` (`61` muros)**, calcular con `1T` cuesta solo `0,0541 s`; reunir a `16` hilos casi `30.000` veces al año hunde el tiempo a **`0,2501 s` (`0,22×`, ¡4,6 veces más lento!)**.
+  - Midiendo desde `61` hasta `3.050` muros, el paralelismo empieza a compensar entre **`183` y `244` muros**, así que fijamos el interruptor automático **`kDefaultThermalSpatialThreshold = 256`**.
+  - Además, usar los `16` hilos lógicos con E-cores + SMT satura las barreras (`16T` cae a **`1,33–2,09×`** en `xlarge`). Por eso el modo **`AUTO`** usa como tope los **`10` núcleos físicos reales** (`min(muros/64, 10)`), logrando **`1,23–1,45×`** en `medium`, **`2,61–2,65×`** en `large` y **`2,63–2,73×`** en `xlarge` (`1,15–1,19 s`), manteniendo `base` en `1T` sin ninguna pérdida (`0,96–1,00×`).
+
+*(Estado del Bloque 2: **100 % completado, validado `19/19 [OK]` hasta `xlarge` y certificado con gráficas oficiales en `PC-Lab`**).*
+
+---
+
+## 5. Bloque 3 — MPI + OpenMP: repartir el barrio entre varios ordenadores del clúster
+
+Hasta el Bloque 2 solo trabajaba **1 ordenador**. El Bloque 3 une **los 4 PCs del laboratorio en red** (`40` núcleos físicos / `64` hilos lógicos en total).
+
+### 5.1 OpenMP vs MPI en una frase
+- **OpenMP** son varios cocineros compartiendo la misma cocina y la misma encimera (rápido, sin enviar paquetes, limitado a 1 PC).
+- **MPI** son varias cocinas independientes conectadas por un pasillo: cada PC trabaja en paralelo con su propia memoria y, cuando hace falta, se pasan resultados por red. Por eso separamos siempre el **tiempo de cálculo puro (`T_PROC`)** del **tiempo de comunicación por red (`T_COM`)**.
+
+```mermaid
+flowchart LR
+    subgraph P["Estrategia 1: pipelined (defecto)"]
+        direction LR
+        P1["Todos los PCs (0..P-1):\nView -> Rad en equipo"] --> P2["PC 0: desempaqueta Python\n|| PC P-1: calcula Thermal"]
+    end
+    subgraph D["Estrategia 2: dag_split"]
+        direction LR
+        D1["PCs 0..P-2:\nView -> Rad en equipo"]
+        D2["PC P-1:\nThermal desde el segundo 0"]
+    end
+```
+
+### 5.2 Cómo hemos repartido los tres módulos sin copiar gigabytes inútiles
+- **`View` repartido por filas + `MpiViewRadCache`:** Cada PC calcula su trozo de paneles `[c_start, c_end)`. Los datos pesados que necesita `Rad` (como `transmissivity_local` y `view_factors`) se quedan guardados directamente en **caché C++ interna (`MpiViewRadCache`)**, evitando volverlos a copiar desde Python.
+- **`Rad` repartido por columnas horarias (`MPI_Alltoallv`):** Como resolver el sistema de rebotes requiere todas las filas de cada columna horaria, los PCs intercambian únicamente las horas diurnas activas con dos comunicaciones colectivas `MPI_Alltoallv`, resuelven su cupo con `LAPACKE_dgetrs` + `cblas_dgemm` y devuelven el resultado al PC `0`.
+- **¿Por qué `Thermal` NO se parte por red?** En `xlarge` (`3.050` muros) todo el año térmico tarda ~`1,15 s` y exige **`~29.190` sincronizaciones**. Mandar un mensaje por red entre PCs en cada iteración multiplicaría la latencia y sería mucho más lento. En lugar de partirlo, **`Thermal` entero corre con OpenMP dentro del último PC (`P - 1`)** solapándose con la otra rama:
+  - En **`pipelined`** (por defecto): todos los PCs cooperan en `View -> Rad`, y después el PC `P - 1` calcula `Thermal` al mismo tiempo que el PC `0` desempaqueta `View -> Rad` hacia Python.
+  - En **`dag_split`**: el PC `P - 1` empieza `Thermal` **desde el segundo `0`** mientras los PCs `0..P-2` resuelven `View -> Rad`.
+
+### 5.3 Dos trampas reales resueltas y qué está verificado hoy
+1. **Afinidad OpenMPI 5 + `libgomp`:** Por defecto, OpenMPI 5 encarcela a cada proceso MPI en **1 solo núcleo físico**, y `libgomp` memoriza ese encierro en el instante en que se carga la librería. Lo solucionamos en `_configure_mpi_process_affinity()` ampliando la máscara de núcleos disjuntos **antes** de cargar `libhipatia_cpp.so` (`RTLD_GLOBAL`) y protegiendo la compilación automática con un candado `flock`.
+2. **Parada segura sin bloqueos (`MPI_Abort`):** Si un proceso falla, avisa inmediatamente a todo el clúster con `hipatia_mpi_abort(1)` para no dejar procesos colgados esperando un mensaje que nunca llegará.
+3. **Verificación actual vs pendiente de laboratorio:**
+   - **Ya verificado en `PC-Casa` (`base`):** Ambos modos (`pipelined` y `dag_split`) pasan **`19/19 [OK]`** tanto en cielo isótropo como anisótropo, con **paridad bit-a-bit `0,0`** entre `1` proceso y `3` rangos MPI en `View`, `Rad` y `Thermal` (`iter_diff = 0`, `conv_diff = 0`) y **0 fugas de memoria** (`ASAN/UBSAN/LSAN`).
+   - **Pendiente en `PC-Lab`:** Ejecutar **1 solo comando** ([`benchmarks/measure_mpi_b3.py`](../../benchmarks/measure_mpi_b3.py) con `--hostfile`) sobre los **4 PCs reales en red** para obtener las tablas y gráficas oficiales de escalado multinodo (`S_nodes`, `E_nodes` y `% T_COM` de `base` a `xlarge`).
+
+---
+
+## 6. Bloque 4 — GPU NVIDIA RTX 3050: ¿cuándo compensa la tarjeta gráfica?
+
+*(Estado actual: **diseño técnico preparado, pendiente de implementar y medir en los PCs del laboratorio con `RTX 3050`**).*
+
+Piensa en la **CPU** como un equipo de **10 ingenieros muy listos**, ideales para tareas con muchos «si pasa esto, haz lo otro» y decisiones encadenadas. En cambio, una **GPU** es un ejército de **miles de ayudantes sencillos** que hacen todos la misma cuenta a la vez a una velocidad descomunal.
+
+Dos reglas de oro que se demostrarán en el laboratorio:
+1. **Separar siempre el viaje (`T_PCIe`) del trabajo (`T_Kernel`):** Antes de calcular en la GPU hay que enviar los datos por el cable PCIe (`T_COM / T_PCIe`) y luego traer el resultado de vuelta. Si el problema es pequeño, el viaje tarda más que el cálculo. El cronómetro siempre se sincronizará explícitamente (`cudaDeviceSynchronize()`).
+2. **La gran asimetría de la `RTX 3050` (`FP32` vs `FP64`):** En precisión simple (`float`, **FP32**), la RTX 3050 rinde en torno a **`~9 TFLOPS`** (enorme para tareas masivas de geometría y luz solar donde el margen de error es más holgado). En precisión doble (`double`, **FP64**), está **recortada `1:64`**, es decir, es **64 veces más lenta**.
+   - Por eso **`View` y `Rad`** son buenos candidatos para aceleración GPU (miles de cruces independientes y posibilidad de evaluar FP32 comprobando que el balance anual no se degrade).
+   - En cambio, **`Thermal`** combina `8.761` pasos secuenciales con `double` FP64 obligatorio (`atol = 1e-8`), lo que penaliza severamente a una GPU doméstica frente a la CPU.
+
+---
+
+## 7. Bloque 5 — Metodología experimental (Tema 4) e ingeniería Humano–IA
+
+### 7.1 Cómo se mide con rigor científico
+- **Calentamiento y repeticiones:** Cada prueba descarta `1` ejecución inicial (*warm-up*) para evitar ruido de caché o carga en frío, y repite **`N ≥ 5` veces** guardando datos crudos en CSV y dibujando **diagramas de caja (*boxplots*)**.
+- **Nunca mezclar mejoras distintas:** Separamos estrictamente la mejora de lenguaje en 1 hilo ($G_{\text{lang}} = T_{\text{Python}} / T_{\text{C++}(1)}$ en la **misma CPU**), del *speedup* paralelo real ($S_N = T_{\text{C++}(1)} / T_{\text{C++}(N)}$), eficiencia ($E_N = S_N / N$) y fracción paralelizable de Amdahl ($P$).
+- **Dos lentes complementarias (Amdahl × Gustafson):** **Amdahl** fija el tamaño del barrio y añade hilos/PCs (revela cuellos secuenciales como `T_pack` en `View`, DRAM en `Rad` y barreras en `Thermal`); **Gustafson** agranda el barrio (`base` $\rightarrow$ `xlarge`) al tiempo que añade recursos (muestra si la eficiencia real se mantiene alta en problemas grandes).
+
+### 7.2 Cómo trabajamos con agentes de IA (y errores reales que cazamos)
+Se diseñó un equipo de **8 roles especializados** (Orquestador, Analista, Perfilador, Desarrollador C++/HPC, Verificador independiente, Experimentador, Documentador paso a paso y Guardián Git), usando **exclusivamente modelos Google Gemini de última generación (`Orchestrator Carbon / Neon` y familia `Gemini 4`)** y manteniendo siempre el verificador separado del desarrollador.
+
+El valor real de la ingeniería se nota en los **fallos reales detectados y corregidos** (documentados en detalle en [`Bitacora_incidencias_ia_defensa.md`](Bitacora_incidencias_ia_defensa.md)):
+1. **Topología real del clúster (`B2`):** La IA había supuesto un clúster Linux nativo de `14` núcleos (`6P+8E`); el usuario lo detectó y los logs `/proc/cpuinfo` confirmaron **4 PCs idénticos con WSL2 e `i5-14400F` (`10C/16T` cada uno)**.
+2. **Contención SMT y E-cores en `Thermal` (`B2`):** Usar `16` hilos lógicos empeoraba `Thermal` hasta `1,33×`; al limitar `AUTO` a los `10` núcleos físicos reales se recuperó **`2,63–2,73×`**.
+3. **Encierro de núcleos en OpenMPI 5 (`B3`):** `--bind-to core` dejaba a cada proceso MPI en `1` núcleo antes de que `libgomp` lo leyera; se resolvió repartiendo afinidad antes de `dlopen`.
+4. **Bloqueo de 58 minutos por `defer_unpack` y `atexit` (`B3`):** El rango `1` recibía `None` en lugar de `(None, None)`, lanzaba un error Python y cerraba MPI por su cuenta mientras el rango `0` esperaba. Se corrigió el contrato en todos los rangos y se añadió `MPI_Abort` automático en cualquier excepción.
+5. **Acceso a memoria ya liberada (*use-after-free*) en `Rad` MPI (`B3`):** Al liberar temprano `view_factors` de la caché C++ para ahorrar RAM, la fase final (`epilogue`) leía dos columnas ya liberadas y provocaba un *segfault*. Se salvó `f_sink_local`/`f_sky_local` antes de liberar y se re-certificó **`0,0` de paridad**.
+
+---
+
+## 8. Guion rápido de defensa oral — Las 6 preguntas típicas del tribunal
+
+1. **¿Por qué no paralelizaron las 8.760 horas de `Thermal` y cuándo activan OpenMP?**
+   > Cada hora de `Thermal` depende de las `100` horas previas (convolución térmica CTF) y del estado anterior en el predictor de punto fijo, por lo que el eje temporal es estrictamente secuencial. Solo paralelizamos los muros en el eje espacial, y únicamente cuando hay al menos **`256` muros**: en `base` (`61` muros), las `~29.190` barreras anuales hacían que `16T` fuera `4,6×` más lento (`0,22×`), mientras que en `xlarge` (`3.050` muros) con `AUTO` (`10` núcleos físicos) aceleramos **`2,63–2,73×`**.
+2. **¿Cómo abordan FP32 frente a FP64 en la GPU `RTX 3050`?**
+   > La `RTX 3050` es muy rápida en FP32 (`~9 TFLOPS`), pero está recortada **`1:64` en FP64**. Por eso en `View`/`Rad` (con tolerancias más amplias) podemos evaluar FP32 comprobando que el balance energético no se desvíe, mientras que `Thermal` exige `double` FP64 estricto (`atol = 1e-8`) y resulta mucho más eficiente en CPU. *(Implementación y tiempos GPU pendientes en Bloque 4).*
+3. **¿Por qué eligieron `schedule(dynamic, 16)` en `Hipatia View`?**
+   > Porque la carga geométrica es muy desigual (Gini `0,504` / `0,502`, casi un `18 %` de celdas con `0` obstáculos frente a picos de `319` candidatos) y además el `i5-14400F` mezcla P-cores rápidos y E-cores lentos. En `medium 16T`, `static` se queda en `5,14×`, mientras `dynamic,16` sube `ray_tracing` a **`9,58×`** evitando esperas de cola.
+4. **¿Qué optimización clave hicieron en la radiosidad de `Hipatia Rad`?**
+   > Como los edificios no cambian de sitio en todo el año, la matriz del sistema lineal de rebotes es constante: la factorizamos (`LU`) **una única vez** al inicio (`O(N³)`), saltamos las `4.631` horas nocturnas sin sol y resolvemos únicamente las `4.129` horas activas con OpenBLAS en modo `1T` bajo OpenMP. En `xlarge` logramos **`4,25×` (`iso`)** y **`4,06×` (`aniso`)** a `12T`.
+5. **¿Cómo combinan Amdahl y Gustafson, y cómo evitan engañar con la ganancia de Python a C++?**
+   > Medimos siempre `G_lang` (`T_Python / T_C++(1T)` en la **misma CPU**) separado del *speedup* paralelo (`T_C++(1T) / T_C++(NT)` o `T_1R_OMP / T_Rnodes`), y desglosamos `T_pack`, `T_PROC` y `T_COM`. A tamaño fijo (Amdahl) aparecen los techos (`T_pack` `52,8 %` en `View xlarge`, ancho de banda DDR4 en `Rad` y barreras en `Thermal`); al crecer el problema (Gustafson) el cómputo crece más rápido que las sobrecargas fijas.
+6. **¿Cómo garantizan que su versión C++/OpenMP/MPI no ha roto la física original?**
+   > Con cuatro controles independientes: **`19/19 checks` oficiales** (`atol = 1e-8` en `Thermal`, `0,05 MWh` en balance `Rad`), **`check_control.sh` (`8` controles)**, **paridad bit-a-bit `0,0`** (`1T vs 16T` y `1` proceso vs `3` rangos MPI) y **0 fugas ni errores de memoria** en `ASAN/UBSAN/LSAN`.
